@@ -9,15 +9,17 @@ import {
   startOfMonth,
   startOfWeek,
 } from 'date-fns';
-import type { CalendarBlockItem, UserPreferences } from '@/types/domain';
-import { cn, fromDateKey, toDateKey } from '@/lib/utils';
+import type { Activity, CalendarBlockItem, UserPreferences } from '@/types/domain';
+import { cn, fromDateKey, getDeadlineDate, toDateKey } from '@/lib/utils';
 import { useUiStore } from '@/stores/uiStore';
 
 export function YearView({
   blocks,
+  activities = [],
   preferences,
 }: {
   blocks: CalendarBlockItem[];
+  activities?: Activity[];
   preferences: UserPreferences;
 }) {
   const calendarDateKey = useUiStore((s) => s.calendarDateKey);
@@ -26,8 +28,17 @@ export function YearView({
   const year = fromDateKey(calendarDateKey).getFullYear();
 
   const busyMap = new Map<string, number>();
+  const deadlineMap = new Map<string, number>();
   for (const b of blocks) {
     const k = toDateKey(b.start);
+    busyMap.set(k, (busyMap.get(k) ?? 0) + 1);
+  }
+  for (const a of activities) {
+    if (!a.deadline || a.status === 'archived' || a.archivedAt) continue;
+    const dl = getDeadlineDate(a.deadline, a.deadlineHasTime);
+    if (!dl || dl.getFullYear() !== year) continue;
+    const k = toDateKey(dl);
+    deadlineMap.set(k, (deadlineMap.get(k) ?? 0) + 1);
     busyMap.set(k, (busyMap.get(k) ?? 0) + 1);
   }
 
@@ -66,6 +77,7 @@ export function YearView({
               {days.map((d) => {
                 const inMonth = isSameMonth(d, monthDate);
                 const count = busyMap.get(toDateKey(d)) ?? 0;
+                const dlCount = deadlineMap.get(toDateKey(d)) ?? 0;
                 const today = isToday(d);
                 return (
                   <button
@@ -84,7 +96,7 @@ export function YearView({
                     )}
                     title={
                       count > 0 && isSameDay(d, d)
-                        ? `${format(d, 'MMM d')}: ${count} item${count === 1 ? '' : 's'}`
+                        ? `${format(d, 'MMM d')}: ${count} item${count === 1 ? '' : 's'}${dlCount ? ` (${dlCount} deadline${dlCount === 1 ? '' : 's'})` : ''}`
                         : format(d, 'MMM d')
                     }
                   >
@@ -92,7 +104,7 @@ export function YearView({
                     {inMonth && !today && count > 0 && (
                       <span
                         className="absolute bottom-0.5 h-1 w-1 rounded-full"
-                        style={{ backgroundColor: 'var(--accent)' }}
+                        style={{ backgroundColor: dlCount > 0 ? 'var(--warning)' : 'var(--accent)' }}
                       />
                     )}
                   </button>

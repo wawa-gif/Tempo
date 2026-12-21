@@ -1,4 +1,5 @@
-import { addDays, endOfMonth, format, isSameDay, startOfMonth } from 'date-fns';
+import { useMemo, useState } from 'react';
+import { addDays, endOfMonth, startOfDay, format, startOfMonth } from 'date-fns';
 import { CalendarDays, CheckCircle2, Flag, MapPin } from 'lucide-react';
 import type { Activity, CalendarBlockItem, LifeSpace, UserPreferences } from '@/types/domain';
 import { cn, formatClockTime, fromDateKey, getDeadlineDate, toDateKey } from '@/lib/utils';
@@ -20,34 +21,87 @@ export function AgendaView({
   const calendarDateKey = useUiStore((s) => s.calendarDateKey);
   const openInspector = useUiStore((s) => s.openInspector);
   const openQuickCapture = useUiStore((s) => s.openQuickCapture);
-  const spaceMap = new Map(spaces.map((s) => [s.id, s]));
+  const spaceMap = useMemo(() => new Map(spaces.map((s) => [s.id, s])), [spaces]);
+  const [rangeMode, setRangeMode] = useState<'month' | '90d' | 'all'>('90d');
 
   const anchor = fromDateKey(calendarDateKey);
-  const start = startOfMonth(anchor);
-  const end = endOfMonth(anchor);
+  const start = rangeMode === 'month' ? startOfMonth(anchor) : startOfDay(anchor);
+  const end =
+    rangeMode === 'month'
+      ? endOfMonth(anchor)
+      : rangeMode === '90d'
+        ? addDays(start, 90)
+        : new Date(8640000000000000);
 
-  const days: { date: Date; items: CalendarBlockItem[]; deadlines: Activity[] }[] = [];
-  let cursor = start;
-  while (cursor.getTime() <= end.getTime()) {
-    const dayBlocks = blocks.filter((b) => isSameDay(b.start, cursor));
-    const dayDeadlines = activities.filter((a) => {
-      if (!a.deadline || a.status === 'archived' || a.archivedAt) return false;
-      const dl = getDeadlineDate(a.deadline, a.deadlineHasTime);
-      return dl ? isSameDay(dl, cursor) : false;
-    });
-    if (dayBlocks.length > 0 || dayDeadlines.length > 0) {
-      days.push({ date: cursor, items: dayBlocks, deadlines: dayDeadlines });
+  // Collect only dates that actually have blocks or deadlines (fast across full year / all upcoming!)
+  const days = useMemo(() => {
+    const startMs = start.getTime();
+    const endMs = end.getTime();
+    const bucket = new Map<string, { date: Date; items: CalendarBlockItem[]; deadlines: Activity[] }>();
+
+    const ensureBucket = (d: Date) => {
+      const k = toDateKey(d);
+      let entry = bucket.get(k);
+      if (!entry) {
+        entry = { date: startOfDay(d), items: [], deadlines: [] };
+        bucket.set(k, entry);
+      }
+      return entry;
+    };
+
+    for (const b of blocks) {
+      const ms = b.start.getTime();
+      if (ms < startMs || ms > endMs) continue;
+      ensureBucket(b.start).items.push(b);
     }
-    cursor = addDays(cursor, 1);
-  }
+
+    for (const a of activities) {
+      if (!a.deadline || a.status === 'archived' || a.archivedAt) continue;
+      const dl = getDeadlineDate(a.deadline, a.deadlineHasTime);
+      if (!dl) continue;
+      const ms = dl.getTime();
+      if (ms < startMs || ms > endMs) continue;
+      ensureBucket(dl).deadlines.push(a);
+    }
+
+    return Array.from(bucket.values()).sort((a, b) => a.date.getTime() - b.date.getTime());
+  }, [blocks, activities, start, end]);
 
   return (
     <div className="mx-auto max-w-3xl px-4 sm:px-6 py-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-medium text-[var(--muted)]">
+          Showing {days.length} day{days.length === 1 ? '' : 's'} with commitments or deadlines
+        </span>
+        <div className="inline-flex rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface-subtle)] p-1 text-xs">
+          {(
+            [
+              { id: 'month', label: 'This month' },
+              { id: '90d', label: 'Next 90 days' },
+              { id: 'all', label: 'All upcoming' },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              onClick={() => setRangeMode(opt.id)}
+              className={cn(
+                'rounded-[var(--radius-xs)] px-2.5 py-1 font-medium cursor-pointer transition-colors',
+                rangeMode === opt.id
+                  ? 'bg-[var(--surface)] text-[var(--ink-strong)] shadow-[var(--shadow-xs)]'
+                  : 'text-[var(--muted)] hover:text-[var(--ink-strong)]',
+              )}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {days.length === 0 ? (
         <EmptyState
           icon={CalendarDays}
-          title="An open month ahead"
-          description="No commitments or deadlines scheduled in this month yet. Capture something naturally with Ctrl+K."
+          title={rangeMode === 'month' ? 'An open month ahead' : 'No upcoming items in this window'}
+          description="No commitments or deadlines scheduled here yet. Capture something naturally with Ctrl+K or connect Canvas / Gmail."
           action={
             <button
               onClick={() => openQuickCapture({ date: calendarDateKey })}

@@ -81,6 +81,9 @@ export function TodayPage() {
 
   const [collapseInactive, setCollapseInactive] = useState(true);
   const [reflectionOpen, setReflectionOpen] = useState(false);
+  const [deadlineRange, setDeadlineRange] = useState<'30d' | '90d' | 'all'>('all');
+  const [showAllDeadlines, setShowAllDeadlines] = useState(false);
+  const [showPastDue, setShowPastDue] = useState(false);
 
   const spaceMap = useMemo(() => new Map(spaces.map((s) => [s.id, s])), [spaces]);
 
@@ -147,24 +150,40 @@ export function TodayPage() {
     return entries.sort((a, b) => a.start.getTime() - b.start.getTime());
   }, [todayBlocks, availability.freeSlots, collapseInactive, now, today]);
 
-  // Deadlines within next 10 days
-  const upcomingDeadlines = useMemo(() => {
-    const limit = addDays(endOfDay(today), 10);
-    return activities
+  // Split deadlines into Upcoming (never crowded out by past due!) vs Past Due
+  const { upcomingDeadlines, pastDueDeadlines } = useMemo(() => {
+    const limitMs =
+      deadlineRange === '30d'
+        ? addDays(endOfDay(today), 30).getTime()
+        : deadlineRange === '90d'
+          ? addDays(endOfDay(today), 90).getTime()
+          : Infinity;
+    const todayStartMs = startOfDay(today).getTime();
+
+    const filtered = activities
       .filter((a) => {
         if (!a.deadline || a.status === 'completed' || a.status === 'archived' || a.archivedAt)
           return false;
         if (activeSpaceIds.length > 0 && (!a.spaceId || !activeSpaceIds.includes(a.spaceId)))
           return false;
-        const dl = getDeadlineDate(a.deadline, a.deadlineHasTime);
-        return dl ? dl.getTime() <= limit.getTime() : false;
+        return Boolean(getDeadlineDate(a.deadline, a.deadlineHasTime));
       })
       .sort((a, b) => {
         const da = getDeadlineDate(a.deadline, a.deadlineHasTime)?.getTime() ?? 0;
         const dbDate = getDeadlineDate(b.deadline, b.deadlineHasTime)?.getTime() ?? 0;
         return da - dbDate;
       });
-  }, [activities, today, activeSpaceIds]);
+
+    const upcoming = filtered.filter((a) => {
+      const ms = getDeadlineDate(a.deadline, a.deadlineHasTime)?.getTime() ?? 0;
+      return ms >= todayStartMs && ms <= limitMs;
+    });
+    const pastDue = filtered.filter((a) => {
+      const ms = getDeadlineDate(a.deadline, a.deadlineHasTime)?.getTime() ?? 0;
+      return ms < todayStartMs;
+    });
+    return { upcomingDeadlines: upcoming, pastDueDeadlines: pastDue };
+  }, [activities, today, activeSpaceIds, deadlineRange]);
 
   // Active priorities (linked directly to existing Activity records!)
   const priorityIds = reflection?.priorityActivityIds ?? [];
@@ -309,7 +328,7 @@ export function TodayPage() {
         </div>
         <div className="tempo-card p-3.5 sm:p-4">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-            Deadlines (10d)
+            Upcoming deadlines
           </p>
           <p className="mt-1 font-display text-2xl font-extrabold text-[var(--warning)] tabular-nums">
             {upcomingDeadlines.length}
@@ -641,17 +660,42 @@ export function TodayPage() {
 
           {/* Upcoming Deadlines */}
           <section className="tempo-card p-4 sm:p-5 space-y-3">
-            <h2 className="font-display text-base font-bold text-[var(--ink-strong)] flex items-center gap-1.5">
-              <Flag className="h-4 w-4 text-[var(--warning)]" />
-              Upcoming Deadlines
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-base font-bold text-[var(--ink-strong)] flex items-center gap-1.5">
+                <Flag className="h-4 w-4 text-[var(--warning)]" />
+                Upcoming Deadlines
+              </h2>
+              <div className="inline-flex rounded-[var(--radius-xs)] border border-[var(--border)] bg-[var(--surface-subtle)] p-0.5 text-[10.5px]">
+                {(
+                  [
+                    { id: '30d', label: '30d' },
+                    { id: '90d', label: '90d' },
+                    { id: 'all', label: 'All' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    onClick={() => setDeadlineRange(opt.id)}
+                    className={cn(
+                      'rounded-[4px] px-2 py-0.5 font-semibold cursor-pointer transition-colors',
+                      deadlineRange === opt.id
+                        ? 'bg-[var(--surface)] text-[var(--ink-strong)] shadow-[var(--shadow-xs)]'
+                        : 'text-[var(--muted)] hover:text-[var(--ink-strong)]',
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {upcomingDeadlines.length === 0 ? (
               <p className="text-xs text-[var(--muted)]">
-                No approaching deadlines in the next 10 days.
+                No upcoming deadlines in this window.
               </p>
             ) : (
               <div className="space-y-2">
-                {upcomingDeadlines.slice(0, 5).map((dl) => {
+                {(showAllDeadlines ? upcomingDeadlines : upcomingDeadlines.slice(0, 6)).map((dl) => {
                   const dlDate = getDeadlineDate(dl.deadline, dl.deadlineHasTime);
                   const daysAway = dlDate
                     ? Math.ceil((dlDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
@@ -685,6 +729,57 @@ export function TodayPage() {
                     </button>
                   );
                 })}
+                {upcomingDeadlines.length > 6 && (
+                  <button
+                    onClick={() => setShowAllDeadlines((v) => !v)}
+                    className="w-full rounded-[var(--radius-xs)] py-1.5 text-xs font-semibold text-[var(--accent-strong)] hover:bg-[var(--surface-subtle)] cursor-pointer transition-colors"
+                  >
+                    {showAllDeadlines
+                      ? 'Show fewer'
+                      : `Show all (${upcomingDeadlines.length})`}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {pastDueDeadlines.length > 0 && (
+              <div className="pt-2 border-t border-[var(--border)] space-y-2">
+                <button
+                  onClick={() => setShowPastDue((v) => !v)}
+                  className="text-xs font-medium text-[var(--muted)] hover:text-[var(--ink-strong)] cursor-pointer flex items-center gap-1.5"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--danger)]" />
+                  {showPastDue ? 'Hide' : 'Show'} {pastDueDeadlines.length} past due
+                </button>
+                {showPastDue && (
+                  <div className="space-y-1.5">
+                    {pastDueDeadlines.map((dl) => (
+                      <button
+                        key={dl.id}
+                        onClick={() => openInspector({ kind: 'activity', id: dl.id })}
+                        className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[color-mix(in_srgb,var(--danger)_25%,transparent)] bg-[var(--danger-soft)] px-3 py-2 text-left cursor-pointer opacity-90 hover:opacity-100"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[var(--ink-strong)] truncate">
+                            {dl.title}
+                          </p>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] text-[var(--muted)] tabular-nums">
+                              {formatDeadlineDisplay(dl.deadline, dl.deadlineHasTime, preferences.timeFormat)}
+                            </span>
+                            {dl.externalSource && (
+                              <SourceBadge
+                                provider={dl.externalSource.provider}
+                                courseName={dl.externalSource.courseName}
+                              />
+                            )}
+                          </div>
+                        </div>
+                        <Badge variant="danger" className="shrink-0">Past due</Badge>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </section>

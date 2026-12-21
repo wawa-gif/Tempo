@@ -25,4 +25,5 @@ All Phases 0–6 implementation tasks are complete, built, tested, and verified 
 | T-16 | 6 | Run tsc, Vitest (20/20), PWA build, live browser QA & polish | Done | 0 console errors; Playwright spec authored (`e2e/tempo.spec.ts`) |
 | T-17 | 7 | Dexie v2 migration, `externalConnections` & `incomingDeadlines`, secret-safe backup | Done | Preserves v1 backup compatibility |
 | T-18 | 7 | Vite `/api/tempo-fetch` HTTPS proxy + Canvas, Gmail, ICS, Email/Syllabus connectors | Done | SSRF-guarded, zero paid AI APIs |
-| T-19 | 7 | Idempotent sync engine, Connections page, source badges & cross-view links | Done | 7 new tests passing (27/27 total) |
+| T-19 | 7 | Idempotent sync engine, Connections page, source badges & cross-view links | Done | Updated with date-span diagnostics & synced items drawer |
+| T-20 | 7 | Fix missing future Canvas dates (ICS `VALARM`/`VTODO`/`RRULE`, Canvas pagination, Today/Agenda/Year windows) | Done | 11 integration tests passing (31/31 total) |

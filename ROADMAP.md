@@ -59,4 +59,5 @@ Status legend: `[x]` Complete & Verified · `[~]` In Progress · `[ ]` Pending
 - [x] Instant Email / Syllabus / `.eml` / `.ics` scanner (zero setup)
 - [x] Idempotent sync engine (deduplication, in-place updates, dismissed-item memory, pending review queue, background auto-sync)
 - [x] Connections UI + source badges & clickable links in Today, Agenda, and Activity Inspector
-- [x] Integration tests (`src/tests/integrations.test.ts`, 7/7 passing; 27/27 total tests passing)
+- [x] Integration tests (`src/tests/integrations.test.ts`, 11/11 passing; 31/31 total tests passing)
+- [x] Full-term Canvas & ICS fix: `VALARM`/`VTODO`/`RRULE` ICS parsing, paginated Canvas API without `bucket=upcoming`, unblocked future deadlines in Today/Agenda/Year, sync date-span diagnostics & Canvas `.ics` rolling-window tip

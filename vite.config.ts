@@ -6,7 +6,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-const MAX_PROXY_BYTES = 5 * 1024 * 1024; // 5MB
+const MAX_PROXY_BYTES = 10 * 1024 * 1024; // 10MB
 const PROXY_TIMEOUT_MS = 15000;
 
 function isBlockedHostname(hostname: string): boolean {
@@ -122,7 +122,7 @@ function attachTempoProxyMiddleware(middlewares: {
           if (contentLength > MAX_PROXY_BYTES) {
             res.statusCode = 413;
             res.setHeader('Content-Type', 'application/json');
-            res.end(JSON.stringify({ ok: false, error: 'Remote response exceeds 5MB limit' }));
+            res.end(JSON.stringify({ ok: false, error: 'Remote response exceeds 10MB limit' }));
             return;
           }
 
@@ -130,7 +130,7 @@ function attachTempoProxyMiddleware(middlewares: {
           if (Buffer.byteLength(body, 'utf-8') > MAX_PROXY_BYTES) {
             res.statusCode = 413;
             res.setHeader('Content-Type', 'application/json');
-            res.end(JSON.stringify({ ok: false, error: 'Remote response exceeds 5MB limit' }));
+            res.end(JSON.stringify({ ok: false, error: 'Remote response exceeds 10MB limit' }));
             return;
           }
 
@@ -141,6 +141,7 @@ function attachTempoProxyMiddleware(middlewares: {
               ok: upstream.ok,
               status: upstream.status,
               contentType: upstream.headers.get('content-type') || '',
+              link: upstream.headers.get('link') || '',
               body,
             }),
           );

@@ -1,6 +1,44 @@
+import { addDays, subDays } from 'date-fns';
+import { toDateKey } from '@/lib/utils';
 import type { ExternalConnection } from '@/types/domain';
 import { fetchExternalResource } from './proxyFetch';
 import type { DetectedExternalItem } from './types';
+
+function parseNextLink(linkHeader?: string): string | undefined {
+  if (!linkHeader) return undefined;
+  const parts = linkHeader.split(',');
+  for (const part of parts) {
+    const match = part.match(/<([^>]+)>;\s*rel="next"/i);
+    if (match && match[1]) return match[1].trim();
+  }
+  return undefined;
+}
+
+async function fetchAllCanvasPages<T>(
+  initialUrl: string,
+  headers: Record<string, string>,
+  customProxyUrl?: string,
+  maxPages = 8,
+): Promise<{ items: T[]; ok: boolean; status: number }> {
+  const all: T[] = [];
+  let url: string | undefined = initialUrl;
+  let pages = 0;
+  let lastStatus = 200;
+
+  while (url && pages < maxPages) {
+    const res = await fetchExternalResource(url, { headers, customProxyUrl });
+    lastStatus = res.status;
+    if (!res.ok) {
+      return { items: all, ok: pages > 0, status: res.status };
+    }
+    const pageData = JSON.parse(res.body) as T[];
+    if (Array.isArray(pageData)) all.push(...pageData);
+    url = parseNextLink(res.link);
+    pages += 1;
+  }
+
+  return { items: all, ok: true, status: lastStatus };
+}
 
 function normalizeCanvasBaseUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim().replace(/\/+$/, '');
@@ -96,28 +134,30 @@ export async function fetchCanvasApiItems(
   };
   const customProxyUrl = connection.config.customProxyUrl;
 
-  const coursesRes = await fetchExternalResource(
-    `${base}/api/v1/courses?enrollment_state=active&per_page=50`,
-    { headers, customProxyUrl },
+  const coursesRes = await fetchAllCanvasPages<CanvasCourse>(
+    `${base}/api/v1/courses?enrollment_state=active&per_page=100`,
+    headers,
+    customProxyUrl,
   );
   if (!coursesRes.ok) {
     throw new Error(`Canvas courses request failed (HTTP ${coursesRes.status}).`);
   }
 
-  const courses = (JSON.parse(coursesRes.body) as CanvasCourse[]).filter((c) => c && c.id);
+  const courses = coursesRes.items.filter((c) => c && c.id);
   const items: DetectedExternalItem[] = [];
   const seenIds = new Set<string>();
 
   for (const course of courses) {
     const courseLabel = course.course_code || course.name || `Course ${course.id}`;
     try {
-      const assignRes = await fetchExternalResource(
-        `${base}/api/v1/courses/${course.id}/assignments?bucket=upcoming&per_page=50`,
-        { headers, customProxyUrl },
+      // Omit `bucket=upcoming` so ALL assignments (including months ahead) are returned!
+      const assignRes = await fetchAllCanvasPages<CanvasAssignment>(
+        `${base}/api/v1/courses/${course.id}/assignments?per_page=100`,
+        headers,
+        customProxyUrl,
       );
       if (!assignRes.ok) continue;
-      const assignments = JSON.parse(assignRes.body) as CanvasAssignment[];
-      for (const a of assignments) {
+      for (const a of assignRes.items) {
         if (!a.due_at) continue;
         const extId = `canvas_assignment_${a.id}`;
         seenIds.add(extId);
@@ -139,15 +179,26 @@ export async function fetchCanvasApiItems(
     }
   }
 
-  // Also grab upcoming calendar events from Canvas
-  try {
-    const upRes = await fetchExternalResource(`${base}/api/v1/users/self/upcoming_events`, {
-      headers,
-      customProxyUrl,
-    });
-    if (upRes.ok) {
-      const events = JSON.parse(upRes.body) as CanvasUpcomingEvent[];
-      for (const ev of events) {
+  // Also grab full-term calendar events across [today - 30d, today + 366d]
+  const now = new Date();
+  const startDateParam = toDateKey(subDays(now, 30));
+  const endDateParam = toDateKey(addDays(now, 366));
+  const contextQuery = courses.map((c) => `context_codes[]=course_${c.id}`).join('&');
+
+  const eventUrls = [
+    `${base}/api/v1/calendar_events?start_date=${startDateParam}&end_date=${endDateParam}&per_page=100${contextQuery ? `&${contextQuery}` : ''}`,
+    `${base}/api/v1/users/self/upcoming_events`,
+  ];
+
+  for (const evUrl of eventUrls) {
+    try {
+      const upRes = await fetchAllCanvasPages<CanvasUpcomingEvent>(
+        evUrl,
+        headers,
+        customProxyUrl,
+      );
+      if (!upRes.ok) continue;
+      for (const ev of upRes.items) {
         if (!ev.title || !ev.start_at) continue;
         const extId =
           ev.type === 'assignment'
@@ -186,9 +237,9 @@ export async function fetchCanvasApiItems(
           });
         }
       }
+    } catch {
+      // Non-fatal
     }
-  } catch {
-    // Non-fatal
   }
 
   return items;

@@ -2,6 +2,7 @@ export interface ProxyFetchResponse {
   ok: boolean;
   status: number;
   contentType: string;
+  link?: string;
   body: string;
 }
 
@@ -55,6 +56,7 @@ export async function fetchExternalResource(
         ok?: boolean;
         status?: number;
         contentType?: string;
+        link?: string;
         body?: string;
         error?: string;
       };
@@ -65,6 +67,7 @@ export async function fetchExternalResource(
         ok: Boolean(json.ok),
         status: json.status ?? proxyRes.status,
         contentType: json.contentType ?? '',
+        link: json.link || undefined,
         body: json.body ?? '',
       };
     }
@@ -88,6 +91,7 @@ export async function fetchExternalResource(
       ok: directRes.ok,
       status: directRes.status,
       contentType: directRes.headers.get('content-type') ?? '',
+      link: directRes.headers.get('link') ?? undefined,
       body,
     };
   } catch {

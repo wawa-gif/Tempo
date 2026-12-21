@@ -81,7 +81,9 @@ export function ConnectionsPage() {
   const openInspector = useUiStore((s) => s.openInspector);
 
   const [syncingId, setSyncingId] = useState<string | null>(null);
+  const [expandedConnId, setExpandedConnId] = useState<string | null>(null);
   const [modalKind, setModalKind] = useState<'canvas' | 'gmail' | 'ics' | null>(null);
+  const [canvasTab, setCanvasTab] = useState<'ics' | 'api'>('ics');
 
   // Canvas form state
   const [canvasName, setCanvasName] = useState('Canvas LMS');
@@ -649,6 +651,21 @@ export function ConnectionsPage() {
             {liveConnections.map((conn) => {
               const meta = PROVIDER_META[conn.provider];
               const isSyncing = syncingId === conn.id;
+              const connItems = incomingDeadlines
+                .filter((i) => i.connectionId === conn.id && i.status === 'imported')
+                .sort((a, b) => (a.deadline ?? a.startTime ?? '').localeCompare(b.deadline ?? b.startTime ?? ''));
+              const latestItemDate = connItems.reduce<number>((max, it) => {
+                const raw = it.deadline ?? it.startTime;
+                const ms = raw ? new Date(raw).getTime() : 0;
+                return Number.isFinite(ms) && ms > max ? ms : max;
+              }, 0);
+              const showCanvasWindowTip =
+                conn.provider === 'canvas_ics' &&
+                connItems.length > 0 &&
+                latestItemDate > 0 &&
+                latestItemDate - Date.now() < 35 * 24 * 60 * 60 * 1000;
+              const isExpanded = expandedConnId === conn.id;
+
               return (
                 <div key={conn.id} className="tempo-card p-4 space-y-3">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -709,6 +726,66 @@ export function ConnectionsPage() {
                     </div>
                   )}
 
+                  {showCanvasWindowTip && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[color-mix(in_srgb,var(--warning)_35%,transparent)] bg-[var(--warning-soft)] px-3 py-2 text-xs text-[var(--ink)]">
+                      <span className="flex-1 min-w-[220px]">
+                        Canvas only returned items within ~35 days. Canvas .ics feeds only export checked calendars & published due dates (30d past to 366d ahead, max 1,000 items). For full-semester assignments, connect using a <strong>Canvas API Token</strong>.
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs bg-[var(--surface)]"
+                        onClick={() => {
+                          setCanvasTab('api');
+                          setModalKind('canvas');
+                        }}
+                      >
+                        Switch to API Token
+                      </Button>
+                    </div>
+                  )}
+
+                  {connItems.length > 0 && (
+                    <div className="space-y-2">
+                      <button
+                        onClick={() => setExpandedConnId(isExpanded ? null : conn.id)}
+                        className="text-xs font-semibold text-[var(--accent-strong)] hover:underline cursor-pointer"
+                      >
+                        {isExpanded ? 'Hide' : 'View'} synced items ({connItems.length})
+                      </button>
+                      {isExpanded && (
+                        <div className="max-h-56 overflow-y-auto tempo-scroll space-y-1.5 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface-subtle)] p-2">
+                          {connItems.map((it) => (
+                            <button
+                              key={it.id}
+                              onClick={() =>
+                                it.linkedActivityId &&
+                                openInspector({ kind: 'activity', id: it.linkedActivityId })
+                              }
+                              className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-xs)] bg-[var(--surface)] px-2.5 py-1.5 text-left text-xs hover:bg-[var(--accent-soft)] transition-colors cursor-pointer"
+                            >
+                              <span className="truncate font-medium text-[var(--ink-strong)]">
+                                {it.title}
+                                {it.courseName && (
+                                  <span className="ml-1.5 text-[var(--muted)] font-normal">
+                                    [{it.courseName}]
+                                  </span>
+                                )}
+                              </span>
+                              <span className="shrink-0 tabular-nums text-[11px] text-[var(--muted)]">
+                                {formatDeadlineDisplay(
+                                  it.deadline ?? it.startTime,
+                                  it.kind === 'deadline' ? it.deadlineHasTime : true,
+                                  preferences.timeFormat,
+                                )}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--border)] text-xs">
                     <div className="flex items-center gap-2">
                       <span className="text-[var(--muted)]">Target Space</span>
@@ -763,7 +840,7 @@ export function ConnectionsPage() {
             </DialogDescription>
           </DialogHeader>
 
-          <Tabs defaultValue="ics" className="space-y-4">
+          <Tabs value={canvasTab} onValueChange={(v) => setCanvasTab(v as 'ics' | 'api')} className="space-y-4">
             <TabsList className="w-full grid grid-cols-2">
               <TabsTrigger value="ics">Calendar Feed (.ics)</TabsTrigger>
               <TabsTrigger value="api">API Token</TabsTrigger>

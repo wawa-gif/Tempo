@@ -26,7 +26,13 @@ export function CalendarPage() {
     if (calendarView === 'year') {
       return { rangeStart: startOfYear(anchor), rangeEnd: endOfYear(anchor) };
     }
-    if (calendarView === 'month' || calendarView === 'agenda') {
+    if (calendarView === 'agenda') {
+      return {
+        rangeStart: addDays(startOfMonth(anchor), -7),
+        rangeEnd: addDays(anchor, 366),
+      };
+    }
+    if (calendarView === 'month') {
       return {
         rangeStart: addDays(startOfMonth(anchor), -7),
         rangeEnd: addDays(endOfMonth(anchor), 7),
@@ -90,7 +96,11 @@ export function CalendarPage() {
         />
       )}
       {calendarView === 'year' && (
-        <YearView blocks={blocks} preferences={preferences} />
+        <YearView
+          blocks={blocks}
+          activities={filteredActivities}
+          preferences={preferences}
+        />
       )}
       {calendarView === 'agenda' && (
         <AgendaView

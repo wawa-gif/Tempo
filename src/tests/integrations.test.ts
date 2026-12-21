@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { db } from '@/services/database/db';
 import {
   extractDeadlinesFromEmail,
   extractDeadlinesFromRawText,
 } from '@/services/integrations/emailDeadlineParser';
-import { classifyIcsEvent } from '@/services/integrations/icsConnector';
+import { classifyIcsEvent, expandIcsEvents } from '@/services/integrations/icsConnector';
+import { parseIcsText } from '@/services/export/icsService';
+import { fetchCanvasApiItems } from '@/services/integrations/canvasApiConnector';
 import { parseGmailMessagePayload } from '@/services/integrations/gmailConnector';
 import {
   approveIncomingDeadline,
@@ -230,5 +232,181 @@ Submit Research Paper outline by April 2
     expect(resync.queuedCount).toBe(0);
     expect(resync.importedCount).toBe(0);
     expect(await db.activities.count()).toBe(1);
+  });
+
+  it('ignores nested VALARM blocks and parses VTODO DUE & future 2027 dates in ICS feeds', () => {
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:event-assignment-9001',
+      'SUMMARY:Final Capstone Submission [CS 499]',
+      'DESCRIPTION:Upload final report PDF.',
+      'DTSTART:20270415T155900Z',
+      'DTEND:20270415T155900Z',
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      'DESCRIPTION:REMINDER DO NOT OVERWRITE',
+      'SUMMARY:ALARM TITLE',
+      'TRIGGER:-PT1H',
+      'END:VALARM',
+      'END:VEVENT',
+      'BEGIN:VTODO',
+      'UID:todo-123',
+      'SUMMARY:Submit Ethics Form',
+      'DUE:20270210',
+      'END:VTODO',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    const parsed = parseIcsText(ics);
+    expect(parsed).toHaveLength(2);
+    expect(parsed[0]!.summary).toBe('Final Capstone Submission [CS 499]');
+    expect(parsed[0]!.description).toBe('Upload final report PDF.');
+    expect(parsed[0]!.start.getUTCFullYear()).toBe(2027);
+    expect(parsed[0]!.start.getUTCMonth()).toBe(3); // April
+
+    expect(parsed[1]!.isTodo).toBe(true);
+    expect(parsed[1]!.summary).toBe('Submit Ethics Form');
+    expect(parsed[1]!.start.getFullYear()).toBe(2027);
+    expect(parsed[1]!.start.getMonth()).toBe(1); // February
+
+    const todoClassified = classifyIcsEvent(parsed[1]!, 'ics_feed');
+    expect(todoClassified.kind).toBe('deadline');
+  });
+
+  it('expands RRULE recurring ICS events across future months', () => {
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:weekly-quiz',
+      'SUMMARY:Weekly Quiz [MATH 201]',
+      'DTSTART:20261221T090000Z',
+      'DTEND:20261221T093000Z',
+      'RRULE:FREQ=WEEKLY;COUNT=6',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    const parsed = parseIcsText(ics);
+    const expanded = expandIcsEvents(parsed, new Date('2026-12-21T00:00:00Z'));
+    expect(expanded.length).toBe(6);
+    expect(expanded[expanded.length - 1]!.start.getUTCFullYear()).toBe(2027);
+  });
+
+  it('fetches paginated Canvas API assignments across multiple Link rel="next" pages without bucket=upcoming', async () => {
+    const fetchMock = vi.fn(async (_endpoint: string, init?: RequestInit) => {
+      const payload = JSON.parse(String(init?.body ?? '{}')) as { url?: string };
+      const url = payload.url ?? '';
+
+      if (url.includes('/courses?enrollment_state=active')) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            status: 200,
+            contentType: 'application/json',
+            link: '',
+            body: JSON.stringify([{ id: 101, course_code: 'CS 301' }]),
+          }),
+          { status: 200 },
+        );
+      }
+
+      if (url.includes('/courses/101/assignments') && !url.includes('page=2')) {
+        expect(url).not.toContain('bucket=upcoming');
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            status: 200,
+            contentType: 'application/json',
+            link: '<https://school.instructure.com/api/v1/courses/101/assignments?per_page=100&page=2>; rel="next"',
+            body: JSON.stringify([
+              { id: 1, name: 'HW 1', due_at: '2026-12-28T23:59:00Z' },
+            ]),
+          }),
+          { status: 200 },
+        );
+      }
+
+      if (url.includes('page=2')) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            status: 200,
+            contentType: 'application/json',
+            link: '',
+            body: JSON.stringify([
+              { id: 2, name: 'Final Exam Project', due_at: '2027-05-12T23:59:00Z' },
+            ]),
+          }),
+          { status: 200 },
+        );
+      }
+
+      return new Response(
+        JSON.stringify({ ok: true, status: 200, contentType: 'application/json', link: '', body: '[]' }),
+        { status: 200 },
+      );
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const conn: ExternalConnection = {
+        id: 'conn_canvas_api',
+        provider: 'canvas_api',
+        name: 'Canvas API',
+        enabled: true,
+        autoImportDeadlines: true,
+        syncIntervalMinutes: 60,
+        config: {
+          canvasBaseUrl: 'https://school.instructure.com',
+          canvasToken: 'test-token',
+        },
+        createdAt: '',
+        updatedAt: '',
+      };
+
+      const items = await fetchCanvasApiItems(conn);
+      expect(items.map((i) => i.title)).toEqual(['HW 1', 'Final Exam Project']);
+      expect(items[1]!.deadline).toBe('2027-05-12T23:59:00Z');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('reports minDate and maxDate span in upsertDetectedItems result', async () => {
+    const now = new Date().toISOString();
+    const conn: ExternalConnection = {
+      id: 'conn_span',
+      provider: 'canvas_ics',
+      name: 'Canvas Span',
+      enabled: true,
+      autoImportDeadlines: true,
+      syncIntervalMinutes: 60,
+      config: {},
+      createdAt: now,
+      updatedAt: now,
+    };
+    const res = await upsertDetectedItems(conn, [
+      {
+        externalId: 'a1',
+        title: 'Nov Assignment',
+        kind: 'deadline',
+        deadline: '2026-11-21',
+        deadlineHasTime: false,
+        confidence: 'high',
+      },
+      {
+        externalId: 'a2',
+        title: 'Spring Final',
+        kind: 'deadline',
+        deadline: '2027-04-18',
+        deadlineHasTime: false,
+        confidence: 'high',
+      },
+    ]);
+    expect(res.minDate).toContain('2026-11-21');
+    expect(res.maxDate).toContain('2027-04-18');
   });
 });

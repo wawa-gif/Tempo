@@ -32,15 +32,15 @@ function parseIcsDate(value: string): { date: Date; isAllDay: boolean } | null {
     const d = parseInt(clean.slice(6, 8), 10);
     return { date: new Date(y, m, d, 0, 0, 0), isAllDay: true };
   }
-  // YYYYMMDDTHHMMSSZ or YYYYMMDDTHHMMSS
-  const m = clean.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?$/);
+  // YYYYMMDDTHHMMSS(Z)? or YYYYMMDDTHHMM(Z)?
+  const m = clean.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z)?$/);
   if (m) {
     const y = parseInt(m[1]!, 10);
     const mo = parseInt(m[2]!, 10) - 1;
     const d = parseInt(m[3]!, 10);
     const h = parseInt(m[4]!, 10);
     const mi = parseInt(m[5]!, 10);
-    const s = parseInt(m[6]!, 10);
+    const s = m[6] ? parseInt(m[6], 10) : 0;
     const date = m[7] === 'Z' ? new Date(Date.UTC(y, mo, d, h, mi, s)) : new Date(y, mo, d, h, mi, s);
     return { date, isAllDay: false };
   }
@@ -94,6 +94,8 @@ export interface ParsedIcsEvent {
   url?: string;
   categories?: string[];
   status?: string;
+  rrule?: string;
+  isTodo?: boolean;
   start: Date;
   end: Date;
   isAllDay: boolean;
@@ -105,14 +107,21 @@ export function parseIcsText(icsContent: string): ParsedIcsEvent[] {
   const lines = unfolded.split(/\r?\n/);
   const events: ParsedIcsEvent[] = [];
   let current: Partial<ParsedIcsEvent> | null = null;
+  let componentType: 'VEVENT' | 'VTODO' | null = null;
+  let nestedDepth = 0;
 
   for (const line of lines) {
     const trimmed = line.trim();
-    if (trimmed === 'BEGIN:VEVENT') {
-      current = {};
+    if (!trimmed) continue;
+
+    if (trimmed === 'BEGIN:VEVENT' || trimmed === 'BEGIN:VTODO') {
+      current = { isTodo: trimmed === 'BEGIN:VTODO' };
+      componentType = trimmed === 'BEGIN:VTODO' ? 'VTODO' : 'VEVENT';
+      nestedDepth = 0;
       continue;
     }
-    if (trimmed === 'END:VEVENT') {
+
+    if (trimmed === 'END:VEVENT' || trimmed === 'END:VTODO') {
       if (current?.summary && current.start) {
         events.push({
           uid: current.uid ?? createId('ics'),
@@ -122,15 +131,33 @@ export function parseIcsText(icsContent: string): ParsedIcsEvent[] {
           url: current.url,
           categories: current.categories,
           status: current.status,
+          rrule: current.rrule,
+          isTodo: current.isTodo,
           start: current.start,
-          end: current.end ?? addHours(current.start, 1),
+          end: current.end ?? (current.isTodo ? current.start : addHours(current.start, 1)),
           isAllDay: Boolean(current.isAllDay),
         });
       }
       current = null;
+      componentType = null;
+      nestedDepth = 0;
       continue;
     }
-    if (!current) continue;
+
+    if (!current || !componentType) continue;
+
+    // Ignore nested sub-components (e.g., BEGIN:VALARM ... END:VALARM) so their fields
+    // never overwrite parent VEVENT/VTODO SUMMARY, DESCRIPTION, or dates.
+    if (trimmed.startsWith('BEGIN:')) {
+      nestedDepth += 1;
+      continue;
+    }
+    if (trimmed.startsWith('END:')) {
+      nestedDepth = Math.max(0, nestedDepth - 1);
+      continue;
+    }
+    if (nestedDepth > 0) continue;
+
     const colonIdx = trimmed.indexOf(':');
     if (colonIdx === -1) continue;
     const rawKey = trimmed.slice(0, colonIdx);
@@ -143,14 +170,22 @@ export function parseIcsText(icsContent: string): ParsedIcsEvent[] {
     else if (key === 'LOCATION') current.location = unescapeIcsText(val);
     else if (key === 'URL') current.url = val.trim();
     else if (key === 'STATUS') current.status = val.trim().toUpperCase();
+    else if (key === 'RRULE') current.rrule = val.trim();
     else if (key === 'CATEGORIES') {
       current.categories = val
         .split(',')
         .map((c) => unescapeIcsText(c).trim())
         .filter(Boolean);
-    } else if (key === 'DTSTART') {
+    } else if (key === 'DUE') {
       const parsed = parseIcsDate(val);
       if (parsed) {
+        current.start = parsed.date;
+        current.end = parsed.date;
+        current.isAllDay = parsed.isAllDay;
+      }
+    } else if (key === 'DTSTART') {
+      const parsed = parseIcsDate(val);
+      if (parsed && (!current.isTodo || !current.start)) {
         current.start = parsed.date;
         current.isAllDay = parsed.isAllDay;
       }

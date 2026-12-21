@@ -1,8 +1,12 @@
+import { addDays, subDays } from 'date-fns';
+import { rrulestr } from 'rrule';
 import { parseIcsText, type ParsedIcsEvent } from '@/services/export/icsService';
 import { toDateKey } from '@/lib/utils';
 import type { ExternalConnection, ExternalProvider } from '@/types/domain';
 import { fetchExternalResource } from './proxyFetch';
 import type { DetectedExternalItem } from './types';
+
+const MAX_RRULE_INSTANCES = 120;
 
 const DEADLINE_TITLE_RE =
   /\b(assignment|homework|hw\s*#?\d*|problem\s*set|pset|quiz|exam|midterm|final|lab\b|essay|paper|report|submit|submission|due\b|deadline|deliverable|milestone|project\s+\d+|checkpoint|worksheet|reflection\s+\d+)\b/i;
@@ -34,6 +38,7 @@ export function classifyIcsEvent(
     uidLower.includes('assignment') || uidLower.includes('event-assignment-');
   const isZeroDuration = durationMs <= 60_000;
   const looksLikeDeadline =
+    Boolean(ev.isTodo) ||
     isCanvasAssignment ||
     (provider === 'canvas_ics' && (isZeroDuration || ev.isAllDay || DEADLINE_TITLE_RE.test(ev.summary))) ||
     (isZeroDuration && DEADLINE_TITLE_RE.test(ev.summary)) ||
@@ -71,6 +76,48 @@ export function classifyIcsEvent(
   };
 }
 
+/**
+ * Expands ICS events with RRULE across [referenceDate - 30d, referenceDate + 366d]
+ * (safely capped at 120 occurrences per rule) so recurring classes & deadlines appear in future months.
+ */
+export function expandIcsEvents(
+  events: ParsedIcsEvent[],
+  referenceDate = new Date(),
+): ParsedIcsEvent[] {
+  const windowStart = subDays(referenceDate, 30);
+  const windowEnd = addDays(referenceDate, 366);
+  const expanded: ParsedIcsEvent[] = [];
+
+  for (const ev of events) {
+    if (!ev.rrule) {
+      expanded.push(ev);
+      continue;
+    }
+    try {
+      const durationMs = Math.max(0, ev.end.getTime() - ev.start.getTime());
+      const rule = rrulestr(`RRULE:${ev.rrule}`, { dtstart: ev.start });
+      const dates = rule.between(windowStart, windowEnd, true).slice(0, MAX_RRULE_INSTANCES);
+      if (dates.length === 0) {
+        expanded.push(ev);
+        continue;
+      }
+      for (const dt of dates) {
+        expanded.push({
+          ...ev,
+          uid: `${ev.uid}_${toDateKey(dt)}`,
+          start: dt,
+          end: new Date(dt.getTime() + durationMs),
+        });
+      }
+    } catch {
+      // Malformed RRULE should never drop the base event or break the rest of the feed
+      expanded.push(ev);
+    }
+  }
+
+  return expanded;
+}
+
 export async function fetchIcsConnectionItems(
   connection: ExternalConnection,
 ): Promise<DetectedExternalItem[]> {
@@ -94,5 +141,6 @@ export async function fetchIcsConnectionItems(
   }
 
   const parsed = parseIcsText(res.body);
-  return parsed.map((ev) => classifyIcsEvent(ev, connection.provider));
+  const expanded = expandIcsEvents(parsed);
+  return expanded.map((ev) => classifyIcsEvent(ev, connection.provider));
 }

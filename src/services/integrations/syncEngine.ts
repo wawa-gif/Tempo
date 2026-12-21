@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
+import { format } from 'date-fns';
 import { db } from '@/services/database/db';
-import { createId, getDeviceTimeZone } from '@/lib/utils';
+import { createId, getDeadlineDate, getDeviceTimeZone } from '@/lib/utils';
 import type {
   Activity,
   ExternalConnection,
@@ -16,6 +17,30 @@ export interface SyncResult {
   importedCount: number;
   updatedCount: number;
   queuedCount: number;
+  minDate?: string;
+  maxDate?: string;
+}
+
+export function computeItemsDateSpan(items: DetectedExternalItem[]): {
+  minDate?: string;
+  maxDate?: string;
+} {
+  let minMs = Infinity;
+  let maxMs = -Infinity;
+  for (const item of items) {
+    const raw = item.kind === 'deadline' ? item.deadline : item.startTime;
+    if (!raw) continue;
+    const d = getDeadlineDate(raw, item.kind === 'deadline' ? item.deadlineHasTime : true);
+    if (!d) continue;
+    const ms = d.getTime();
+    if (ms < minMs) minMs = ms;
+    if (ms > maxMs) maxMs = ms;
+  }
+  if (!Number.isFinite(minMs) || !Number.isFinite(maxMs)) return {};
+  return {
+    minDate: new Date(minMs).toISOString(),
+    maxDate: new Date(maxMs).toISOString(),
+  };
 }
 
 async function createOrUpdateActivityFromItem(
@@ -207,7 +232,14 @@ export async function upsertDetectedItems(
     },
   );
 
-  return { totalFound: items.length, importedCount, updatedCount, queuedCount };
+  const span = computeItemsDateSpan(items);
+  return {
+    totalFound: items.length,
+    importedCount,
+    updatedCount,
+    queuedCount,
+    ...span,
+  };
 }
 
 export async function syncConnection(
@@ -238,12 +270,16 @@ export async function syncConnection(
     }
 
     const result = await upsertDetectedItems(connection, items);
+    const spanLabel =
+      result.minDate && result.maxDate
+        ? ` (${format(new Date(result.minDate), 'MMM d, yyyy')} – ${format(new Date(result.maxDate), 'MMM d, yyyy')})`
+        : '';
     const parts: string[] = [];
     if (result.importedCount) parts.push(`${result.importedCount} added`);
     if (result.updatedCount) parts.push(`${result.updatedCount} updated`);
     if (result.queuedCount) parts.push(`${result.queuedCount} awaiting review`);
-    const summary =
-      parts.length > 0 ? parts.join(' · ') : `Up to date (${result.totalFound} checked)`;
+    const countLabel = `${result.totalFound} item${result.totalFound === 1 ? '' : 's'}${spanLabel}`;
+    const summary = parts.length > 0 ? `${countLabel} · ${parts.join(' · ')}` : `${countLabel} · Up to date`;
 
     await db.externalConnections.update(connectionId, {
       lastSyncedAt: now,
