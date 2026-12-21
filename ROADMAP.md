@@ -1,0 +1,51 @@
+# Tempo — Development Roadmap
+
+Status legend: `[x]` Complete & Verified · `[~]` In Progress · `[ ]` Pending
+
+## Phase 0 — Project Initialization & Core Docs
+- [x] Scaffold Vite + React 19 + TypeScript strict workspace
+- [x] Install dependencies (`dexie`, `zustand`, `chrono-node`, `rrule`, `date-fns`, `@dnd-kit`, `motion`, Radix UI, Vitest, Playwright)
+- [x] Configure Tailwind v4, `vite-plugin-pwa` (manifest, icons, `sw.js` + `registerSW`), Vitest, Playwright
+- [x] Author `README.md`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `ROADMAP.md`, `TASKS.md`
+
+## Phase 1 — Foundation
+- [x] Semantic tokens & 5 themes (`matcha`, `midnight`, `paper`, `ocean`, `lavender`) + custom accent override
+- [x] Accessible UI primitives (`src/components/ui/`)
+- [x] Domain types, Dexie v1 database schema (10 tables), defaults, optional student sample data
+- [x] Unified `activityService` CRUD + undo support
+- [x] Responsive `AppShell` (collapsible desktop sidebar + Life Spaces, mobile bottom nav + FAB, contextual inspector panel)
+- [x] Unified `ActivityInspector`
+
+## Phase 2 — Scheduling Engine & Calendar Experience
+- [x] `recurrenceService` (RRULE expansion, frequency routines, `single`/`future`/`all` edits)
+- [x] `availabilityService` (interval union, protected time, travel buffer, Find Time, project deadline conflict check)
+- [x] `overlapLayout`, `workloadService`, `rescheduleService`
+- [x] Unit tests for availability, overlap, recurrence, rescheduling
+- [x] Calendar views: Day, Week, Month, Year, Agenda, Availability, Workload
+- [x] Drag-and-drop rescheduling, resize, click/drag create, adaptive sleeping-hours collapse, Inbox drag tray, Find Time drawer
+
+## Phase 3 — Daily Experience
+- [x] `quickCaptureParser` (`chrono-node` + deterministic rules) + unit tests
+- [x] Global Quick Capture dialog (`Ctrl+K` / `Cmd+K`) with live preview & inline editing
+- [x] Today dashboard (Overview, Up Next, Daily Priorities, Timeline with free-time slots, Deadlines, Active Projects, optional Daily Reflection)
+- [x] Inbox page (quick capture, filters, energy matching, multi-select bulk actions, inline scheduling)
+
+## Phase 4 — Project Management & Routines
+- [x] Projects list & Project Detail page (Overview, Task List, Kanban Board, Timeline, Milestones)
+- [x] Deadline conflict detection banner
+- [x] Routines page (calendar recurring + frequency-based routines, calm dot tracker, exception viewer)
+
+## Phase 5 — Insights, Focus Timer, Settings & Backup
+- [x] Focus Timer bar linked to Activity (persists actual time separately)
+- [x] Insights page (Time Distribution, Weekly Budgets, Weekly Review, Life Heatmap, Energy-Aware Finder)
+- [x] JSON Backup/Restore + RFC 5545 `.ics` Import/Export + unit tests
+- [x] Settings page (Themes, Accent, Density, Hours, Protected Time, Life Spaces & Categories, Data controls)
+
+## Phase 6 — Polish, Accessibility, Testing & Verification
+- [x] Keyboard shortcuts (`Ctrl+K`, `G` navigation, `Ctrl+Z`, `Esc`, `T`, `F`)
+- [x] Strict TypeScript check (`tsc --noEmit` & `tsc -b` — 0 errors)
+- [x] Full Vitest suite (6 suites / 20 tests passing, including React Testing Library UI integration test)
+- [x] Production PWA build (`dist/sw.js`, `dist/workbox-*.js`, `dist/manifest.webmanifest`, 13 precached entries)
+- [x] Live browser visual & interactive verification on desktop (`1440×900`) and mobile (`390×844`) — 0 console errors
+- [x] Visual polish fixes applied (Midnight contrast & button accent, Today greeting spacing, Calendar `6:00 AM` clipping & gutter wrapping, narrow overlapping block truncation, Workload Life Space percentage denominator, Project card title layout, mobile Calendar tablist scrollbar)
+- [~] Playwright E2E spec authored at `e2e/tempo.spec.ts` (not executed separately via CLI; acceptance scenarios exercised live in browser)
