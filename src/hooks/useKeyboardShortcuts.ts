@@ -66,6 +66,7 @@ export function useKeyboardShortcuts() {
         else if (key === 'p') ui.setActiveNav('projects');
         else if (key === 'r') ui.setActiveNav('routines');
         else if (key === 'n') ui.setActiveNav('insights');
+        else if (key === 'x') ui.setActiveNav('connections');
         else if (key === 's') ui.setActiveNav('settings');
         else return;
         e.preventDefault();

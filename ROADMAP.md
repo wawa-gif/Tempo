@@ -49,3 +49,14 @@ Status legend: `[x]` Complete & Verified · `[~]` In Progress · `[ ]` Pending
 - [x] Live browser visual & interactive verification on desktop (`1440×900`) and mobile (`390×844`) — 0 console errors
 - [x] Visual polish fixes applied (Midnight contrast & button accent, Today greeting spacing, Calendar `6:00 AM` clipping & gutter wrapping, narrow overlapping block truncation, Workload Life Space percentage denominator, Project card title layout, mobile Calendar tablist scrollbar)
 - [~] Playwright E2E spec authored at `e2e/tempo.spec.ts` (not executed separately via CLI; acceptance scenarios exercised live in browser)
+
+## Phase 7 — External Connections (Gmail, Canvas & Other Apps)
+- [x] Dexie v2 schema migration (`externalConnections`, `incomingDeadlines`, `activities.externalKey`) + secret-safe JSON backup
+- [x] Local Vite HTTPS CORS proxy middleware (`/api/tempo-fetch`) with private-IP/SSRF blocking
+- [x] Canvas LMS connector (`.ics` feed + REST API token with connection test)
+- [x] Gmail read-only OAuth 2.0 connector (`gmail.readonly`) with local deadline extraction
+- [x] Universal ICS connector (Google Calendar, Outlook, Gradescope, Blackboard/Moodle, Apple Calendar, Todoist)
+- [x] Instant Email / Syllabus / `.eml` / `.ics` scanner (zero setup)
+- [x] Idempotent sync engine (deduplication, in-place updates, dismissed-item memory, pending review queue, background auto-sync)
+- [x] Connections UI + source badges & clickable links in Today, Agenda, and Activity Inspector
+- [x] Integration tests (`src/tests/integrations.test.ts`, 7/7 passing; 27/27 total tests passing)

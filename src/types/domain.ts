@@ -36,7 +36,79 @@ export type NavSection =
   | 'projects'
   | 'routines'
   | 'insights'
+  | 'connections'
   | 'settings';
+
+export type ExternalProvider =
+  | 'canvas_ics'
+  | 'canvas_api'
+  | 'gmail'
+  | 'google_calendar'
+  | 'outlook'
+  | 'ics_feed'
+  | 'email_paste';
+
+export interface ExternalSourceMeta {
+  provider: ExternalProvider;
+  connectionId: string;
+  externalId: string;
+  externalUrl?: string;
+  courseName?: string;
+  sender?: string;
+  lastSyncedAt: string;
+}
+
+export interface ExternalConnectionConfig {
+  feedUrl?: string;
+  canvasBaseUrl?: string;
+  canvasToken?: string;
+  gmailClientId?: string;
+  gmailQuery?: string;
+  gmailAccountEmail?: string;
+  customProxyUrl?: string;
+}
+
+export interface ExternalConnection {
+  id: string;
+  provider: ExternalProvider;
+  name: string;
+  enabled: boolean;
+  spaceId?: string;
+  autoImportDeadlines: boolean;
+  syncIntervalMinutes: number;
+  config: ExternalConnectionConfig;
+  lastSyncedAt?: string;
+  lastSyncSummary?: string;
+  lastError?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface IncomingDeadlineItem {
+  id: string;
+  connectionId: string;
+  provider: ExternalProvider;
+  externalId: string;
+  externalKey: string;
+  title: string;
+  description?: string;
+  courseName?: string;
+  sender?: string;
+  externalUrl?: string;
+  kind: 'deadline' | 'event';
+  deadline?: string;
+  deadlineHasTime?: boolean;
+  startTime?: string;
+  endTime?: string;
+  isAllDay?: boolean;
+  spaceId?: string;
+  confidence: 'high' | 'medium' | 'low';
+  matchedSnippet?: string;
+  status: 'pending' | 'imported' | 'dismissed';
+  linkedActivityId?: string;
+  detectedAt: string;
+  updatedAt: string;
+}
 
 export type CalendarViewMode =
   | 'day'
@@ -92,6 +164,9 @@ export interface Activity {
   recurrenceRuleId?: string;
   subtasks: Subtask[];
   blocksAvailability?: boolean;
+  /** Unique key `${connectionId}:${externalId}` for idempotent external sync */
+  externalKey?: string;
+  externalSource?: ExternalSourceMeta;
   isSample?: boolean;
   createdAt: string;
   updatedAt: string;
@@ -346,5 +421,7 @@ export interface TempoBackupPayload {
     userPreferences: UserPreferences[];
     dailyReflections: DailyReflection[];
     focusSessions: FocusSessionRecord[];
+    externalConnections?: ExternalConnection[];
+    incomingDeadlines?: IncomingDeadlineItem[];
   };
 }

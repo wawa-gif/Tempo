@@ -13,6 +13,8 @@ export async function exportTempoBackup(): Promise<TempoBackupPayload> {
     userPreferences,
     dailyReflections,
     focusSessions,
+    externalConnections,
+    incomingDeadlines,
   ] = await Promise.all([
     db.activities.toArray(),
     db.scheduledSessions.toArray(),
@@ -24,7 +26,18 @@ export async function exportTempoBackup(): Promise<TempoBackupPayload> {
     db.userPreferences.toArray(),
     db.dailyReflections.toArray(),
     db.focusSessions.toArray(),
+    db.externalConnections.toArray(),
+    db.incomingDeadlines.toArray(),
   ]);
+
+  // Never export plaintext API tokens into backup JSON files
+  const sanitizedConnections = externalConnections.map((conn) => ({
+    ...conn,
+    config: {
+      ...conn.config,
+      canvasToken: undefined,
+    },
+  }));
 
   return {
     schemaVersion: 1,
@@ -41,6 +54,8 @@ export async function exportTempoBackup(): Promise<TempoBackupPayload> {
       userPreferences,
       dailyReflections,
       focusSessions,
+      externalConnections: sanitizedConnections,
+      incomingDeadlines,
     },
   };
 }
@@ -93,6 +108,8 @@ export async function restoreTempoBackup(
       db.userPreferences,
       db.dailyReflections,
       db.focusSessions,
+      db.externalConnections,
+      db.incomingDeadlines,
     ],
     async () => {
       if (mode === 'replace') {
@@ -107,6 +124,8 @@ export async function restoreTempoBackup(
           db.userPreferences.clear(),
           db.dailyReflections.clear(),
           db.focusSessions.clear(),
+          db.externalConnections.clear(),
+          db.incomingDeadlines.clear(),
         ]);
       }
 
@@ -120,6 +139,12 @@ export async function restoreTempoBackup(
       if (data.userPreferences.length) await db.userPreferences.bulkPut(data.userPreferences);
       if (data.dailyReflections.length) await db.dailyReflections.bulkPut(data.dailyReflections);
       if (data.focusSessions.length) await db.focusSessions.bulkPut(data.focusSessions);
+      if (data.externalConnections?.length) {
+        await db.externalConnections.bulkPut(data.externalConnections);
+      }
+      if (data.incomingDeadlines?.length) {
+        await db.incomingDeadlines.bulkPut(data.incomingDeadlines);
+      }
     },
   );
 

@@ -5,6 +5,7 @@ import {
   FolderKanban,
   Inbox,
   LineChart,
+  Plug,
   Plus,
   Repeat,
   Settings,
@@ -13,7 +14,7 @@ import {
 import { motion } from 'motion/react';
 import { cn } from '@/lib/utils';
 import { useUiStore } from '@/stores/uiStore';
-import { useActivities, usePreferences } from '@/hooks/useLiveData';
+import { useActivities, useIncomingDeadlines, usePreferences } from '@/hooks/useLiveData';
 import { db } from '@/services/database/db';
 import type { NavSection } from '@/types/domain';
 import { LifeSpaceSidebarSection } from '@/features/life-spaces/LifeSpaceSidebarSection';
@@ -31,6 +32,7 @@ export const PRIMARY_NAV_ITEMS: {
   { id: 'projects', label: 'Projects', shortcut: 'G P', icon: FolderKanban },
   { id: 'routines', label: 'Routines', shortcut: 'G R', icon: Repeat },
   { id: 'insights', label: 'Insights', shortcut: 'G N', icon: LineChart },
+  { id: 'connections', label: 'Connections', shortcut: 'G X', icon: Plug },
   { id: 'settings', label: 'Settings', shortcut: 'G S', icon: Settings },
 ];
 
@@ -40,6 +42,7 @@ export function DesktopSidebar() {
   const openQuickCapture = useUiStore((s) => s.openQuickCapture);
   const preferences = usePreferences();
   const activities = useActivities();
+  const incomingDeadlines = useIncomingDeadlines();
   const collapsed = preferences.sidebarCollapsed;
 
   const inboxCount = activities.filter(
@@ -49,6 +52,7 @@ export function DesktopSidebar() {
       a.status !== 'archived' &&
       !a.recurrenceRuleId,
   ).length;
+  const pendingCount = incomingDeadlines.filter((i) => i.status === 'pending').length;
 
   const toggleCollapsed = async () => {
     await db.userPreferences.update('default', {
@@ -185,6 +189,11 @@ export function DesktopSidebar() {
               {!collapsed && item.id === 'inbox' && inboxCount > 0 && (
                 <span className="relative z-10 tabular-nums rounded-full bg-[var(--accent-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-strong)] leading-none">
                   {inboxCount}
+                </span>
+              )}
+              {!collapsed && item.id === 'connections' && pendingCount > 0 && (
+                <span className="relative z-10 tabular-nums rounded-full bg-[var(--warning-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--warning)] leading-none">
+                  {pendingCount}
                 </span>
               )}
             </button>

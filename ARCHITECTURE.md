@@ -35,6 +35,8 @@ Database name: `tempo-db` (`src/services/database/db.ts`).
 | `userPreferences` | `id` (`'default'`) | Themes, hours, protected time, buffer, time zone, density |
 | `dailyReflections` | `id` (`YYYY-MM-DD`), `date` | Reflection notes & up to 3 `priorityActivityIds` |
 | `focusSessions` | `id, activityId, startedAt` | Actual recorded focus timer sessions |
+| `externalConnections` | `id, provider, enabled, lastSyncedAt` | Canvas LMS, Gmail, Google Calendar, Outlook, ICS feed connections (added in Dexie v2) |
+| `incomingDeadlines` | `id, connectionId, externalKey, status, detectedAt` | Pending/imported/dismissed external items for deduplication & review (added in Dexie v2) |
 
 ### Date & Time Representation
 
@@ -56,6 +58,7 @@ Database name: `tempo-db` (`src/services/database/db.ts`).
 | Smart Rescheduling | `src/services/scheduling/rescheduleService.ts` | Deterministic alternative slot finder respecting deadlines, fixed blocks, protected time, and planning hours |
 | Backup & Restore | `src/services/export/backupService.ts` | Versioned JSON schema export, validation, and safe transactional import |
 | ICS Import/Export | `src/services/export/icsService.ts` | RFC 5545 `.ics` serializer and parser for interoperability with external calendars |
+| External Integrations | `src/services/integrations/` | `proxyFetch.ts` (uses Vite `/api/tempo-fetch` HTTPS proxy), `icsConnector.ts`, `canvasApiConnector.ts`, `emailDeadlineParser.ts`, `gmailConnector.ts` (read-only OAuth), `syncEngine.ts` (idempotent `externalKey` upsert + background auto-sync) |
 | Sync Adapter | `src/services/sync/syncAdapter.ts` | Clean `SyncProvider` interface (`LocalOnlySyncProvider` default) prepared for future optional Supabase sync |
 
 ## 4. State Management Boundaries

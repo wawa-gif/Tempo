@@ -9,6 +9,7 @@ import { InboxPage } from '@/features/inbox/InboxPage';
 import { ProjectsPage } from '@/features/projects/ProjectsPage';
 import { RoutinesPage } from '@/features/routines/RoutinesPage';
 import { InsightsPage } from '@/features/insights/InsightsPage';
+import { ConnectionsPage } from '@/features/connections/ConnectionsPage';
 import { SettingsPage } from '@/features/settings/SettingsPage';
 
 export function App() {
@@ -48,6 +49,7 @@ export function App() {
           {activeNav === 'projects' && <ProjectsPage />}
           {activeNav === 'routines' && <RoutinesPage />}
           {activeNav === 'insights' && <InsightsPage />}
+          {activeNav === 'connections' && <ConnectionsPage />}
           {activeNav === 'settings' && <SettingsPage />}
         </motion.div>
       </AnimatePresence>

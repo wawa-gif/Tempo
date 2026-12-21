@@ -52,6 +52,7 @@ import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
 import { SchedulingBadge, SpacePill } from '@/components/shared/SharedComponents';
+import { SourceBadge } from '@/components/shared/SourceBadge';
 import { DailyReflectionPanel } from './DailyReflectionPanel';
 
 export function TodayPage() {
@@ -666,9 +667,17 @@ export function TodayPage() {
                         <p className="text-xs font-semibold text-[var(--ink-strong)] truncate">
                           {dl.title}
                         </p>
-                        <p className="text-[11px] text-[var(--muted)] tabular-nums">
-                          {formatDeadlineDisplay(dl.deadline, dl.deadlineHasTime, preferences.timeFormat)}
-                        </p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] text-[var(--muted)] tabular-nums">
+                            {formatDeadlineDisplay(dl.deadline, dl.deadlineHasTime, preferences.timeFormat)}
+                          </span>
+                          {dl.externalSource && (
+                            <SourceBadge
+                              provider={dl.externalSource.provider}
+                              courseName={dl.externalSource.courseName}
+                            />
+                          )}
+                        </div>
                       </div>
                       <Badge variant={urgent ? 'danger' : 'warning'} className="shrink-0 tabular-nums">
                         {daysAway <= 0 ? 'Today' : `${daysAway}d`}

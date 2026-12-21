@@ -7,6 +7,7 @@ import {
   Circle,
   Clock,
   Copy,
+  ExternalLink,
   Flag,
   MapPin,
   Play,
@@ -66,6 +67,8 @@ import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { SchedulingBadge } from '@/components/shared/SharedComponents';
+import { SourceBadge } from '@/components/shared/SourceBadge';
+import { PROVIDER_META } from '@/services/integrations/types';
 
 export function ActivityInspector({
   activityId,
@@ -279,6 +282,34 @@ export function ActivityInspector({
 
       {/* Body */}
       <div className="flex-1 overflow-y-auto tempo-scroll px-4 py-4 space-y-5">
+        {/* External source link banner */}
+        {activity.externalSource && (
+          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <SourceBadge
+                provider={activity.externalSource.provider}
+                courseName={activity.externalSource.courseName}
+              />
+              {activity.externalSource.sender && (
+                <span className="text-[11px] text-[var(--muted)] truncate max-w-[160px]">
+                  {activity.externalSource.sender}
+                </span>
+              )}
+            </div>
+            {activity.externalSource.externalUrl && (
+              <a
+                href={activity.externalSource.externalUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-[var(--accent-strong)] hover:underline shrink-0"
+              >
+                {PROVIDER_META[activity.externalSource.provider].openLabel}
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
+          </div>
+        )}
+
         {/* Recurrence scope banner if opened from a specific occurrence */}
         {rule && recurrenceInstanceDate && (
           <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--accent-soft)] p-3 space-y-2">

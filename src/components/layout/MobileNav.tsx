@@ -4,6 +4,7 @@ import {
   Inbox,
   LineChart,
   MoreHorizontal,
+  Plug,
   Plus,
   Repeat,
   Settings,
@@ -36,6 +37,7 @@ const MORE_ITEMS: {
 }[] = [
   { id: 'routines', label: 'Routines', description: 'Recurring & frequency habits', icon: Repeat },
   { id: 'insights', label: 'Insights', description: 'Time distribution & budgets', icon: LineChart },
+  { id: 'connections', label: 'Connections', description: 'Sync Canvas, Gmail & ICS feeds', icon: Plug },
   { id: 'settings', label: 'Settings', description: 'Themes, hours, backup & data', icon: Settings },
 ];
 
@@ -50,7 +52,11 @@ export function MobileNav() {
   const clearSpaceFilters = useUiStore((s) => s.clearSpaceFilters);
   const spaces = useLifeSpaces();
 
-  const isMoreActive = activeNav === 'routines' || activeNav === 'insights' || activeNav === 'settings';
+  const isMoreActive =
+    activeNav === 'routines' ||
+    activeNav === 'insights' ||
+    activeNav === 'connections' ||
+    activeNav === 'settings';
 
   return (
     <>

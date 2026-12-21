@@ -4,6 +4,7 @@ import type { Activity, CalendarBlockItem, LifeSpace, UserPreferences } from '@/
 import { cn, formatClockTime, fromDateKey, getDeadlineDate, toDateKey } from '@/lib/utils';
 import { useUiStore } from '@/stores/uiStore';
 import { EmptyState, SchedulingBadge, SpacePill } from '@/components/shared/SharedComponents';
+import { SourceBadge } from '@/components/shared/SourceBadge';
 
 export function AgendaView({
   blocks,
@@ -79,6 +80,12 @@ export function AgendaView({
                   <span className="flex-1 text-sm font-semibold text-[var(--ink-strong)] truncate">
                     {dl.title}
                   </span>
+                  {dl.externalSource && (
+                    <SourceBadge
+                      provider={dl.externalSource.provider}
+                      courseName={dl.externalSource.courseName}
+                    />
+                  )}
                   <span className="text-xs font-medium text-[var(--warning)]">Deadline</span>
                 </button>
               ))}

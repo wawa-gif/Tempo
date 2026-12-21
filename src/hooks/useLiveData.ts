@@ -5,7 +5,9 @@ import type {
   Activity,
   Category,
   DailyReflection,
+  ExternalConnection,
   FocusSessionRecord,
+  IncomingDeadlineItem,
   LifeSpace,
   Milestone,
   Project,
@@ -23,6 +25,8 @@ const EMPTY_MILESTONES: Milestone[] = [];
 const EMPTY_RULES: RecurrenceRule[] = [];
 const EMPTY_REFLECTIONS: DailyReflection[] = [];
 const EMPTY_FOCUS: FocusSessionRecord[] = [];
+const EMPTY_CONNECTIONS: ExternalConnection[] = [];
+const EMPTY_INCOMING: IncomingDeadlineItem[] = [];
 const FALLBACK_PREFS = buildDefaultPreferences();
 
 export function usePreferences(): UserPreferences {
@@ -86,6 +90,16 @@ export function useReflections(): DailyReflection[] {
 export function useFocusSessions(): FocusSessionRecord[] {
   const rows = useLiveQuery(() => db.focusSessions.toArray(), []);
   return rows ?? EMPTY_FOCUS;
+}
+
+export function useExternalConnections(): ExternalConnection[] {
+  const rows = useLiveQuery(() => db.externalConnections.toArray(), []);
+  return rows ?? EMPTY_CONNECTIONS;
+}
+
+export function useIncomingDeadlines(): IncomingDeadlineItem[] {
+  const rows = useLiveQuery(() => db.incomingDeadlines.toArray(), []);
+  return rows ?? EMPTY_INCOMING;
 }
 
 export function useTempoSnapshot() {

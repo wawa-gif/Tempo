@@ -91,6 +91,9 @@ export interface ParsedIcsEvent {
   summary: string;
   description?: string;
   location?: string;
+  url?: string;
+  categories?: string[];
+  status?: string;
   start: Date;
   end: Date;
   isAllDay: boolean;
@@ -116,6 +119,9 @@ export function parseIcsText(icsContent: string): ParsedIcsEvent[] {
           summary: current.summary,
           description: current.description,
           location: current.location,
+          url: current.url,
+          categories: current.categories,
+          status: current.status,
           start: current.start,
           end: current.end ?? addHours(current.start, 1),
           isAllDay: Boolean(current.isAllDay),
@@ -135,7 +141,14 @@ export function parseIcsText(icsContent: string): ParsedIcsEvent[] {
     else if (key === 'SUMMARY') current.summary = unescapeIcsText(val);
     else if (key === 'DESCRIPTION') current.description = unescapeIcsText(val);
     else if (key === 'LOCATION') current.location = unescapeIcsText(val);
-    else if (key === 'DTSTART') {
+    else if (key === 'URL') current.url = val.trim();
+    else if (key === 'STATUS') current.status = val.trim().toUpperCase();
+    else if (key === 'CATEGORIES') {
+      current.categories = val
+        .split(',')
+        .map((c) => unescapeIcsText(c).trim())
+        .filter(Boolean);
+    } else if (key === 'DTSTART') {
       const parsed = parseIcsDate(val);
       if (parsed) {
         current.start = parsed.date;

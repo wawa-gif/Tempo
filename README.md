@@ -18,7 +18,8 @@ Instead of forcing academic schedules, software projects, routines, and personal
 - **Life Spaces & Projects** — Hierarchical Life Spaces & Categories, integrated Projects with Overview, Task List, Kanban Board (`dnd-kit`), Timeline, Milestones, and non-intrusive deadline conflict detection.
 - **Routines & Recurrence** — Calendar `rrule` recurrence (with *this occurrence*, *this and future*, or *all* edit scopes via exceptions) and calm frequency-based routines with no guilt-based streaks.
 - **Insights & Focus** — Time distribution across spaces, weekly time budgets, weekly review, neutral calendar heatmap, energy-aware task finder, and an integrated Focus Timer that records actual time separately from estimates.
-- **Local-First PWA** — Persists to IndexedDB via Dexie.js, works offline once cached, supports JSON backup/restore and RFC 5545 `.ics` import/export.
+- **External Connections (Gmail, Canvas & Other Apps)** — Sync deadlines from **Canvas LMS** (Calendar Feed `.ics` or API token), **Gmail** (read-only Google OAuth 2.0), **Google Calendar**, **Outlook**, **Gradescope**, **Blackboard/Moodle**, **Apple Calendar**, or any `.ics` feed—plus an instant Email/Syllabus/`.eml`/`.ics` scanner with deduplication, review queue, and clickable source links.
+- **Local-First PWA** — Persists to IndexedDB via Dexie.js (v2 schema), works offline once cached, supports JSON backup/restore (with API tokens omitted for safety) and RFC 5545 `.ics` import/export.
 
 ## Tech Stack
 

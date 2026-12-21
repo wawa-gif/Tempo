@@ -4,6 +4,7 @@ import {
   HardDrive,
   Layers,
   Palette,
+  Plug,
   Plus,
   RotateCcw,
   Shield,
@@ -42,6 +43,7 @@ const ACCENT_SWATCHES = ['#728E6B', '#5B7894', '#B06D43', '#7E68AF', '#3E7E94', 
 export function SettingsPage() {
   const preferences = usePreferences();
   const setSpaceManagerOpen = useUiStore((s) => s.setSpaceManagerOpen);
+  const setActiveNav = useUiStore((s) => s.setActiveNav);
   const pushToast = useUndoStore((s) => s.pushToast);
 
   const jsonInputRef = useRef<HTMLInputElement>(null);
@@ -418,6 +420,22 @@ export function SettingsPage() {
             Add
           </Button>
         </div>
+      </section>
+
+      {/* Connected Apps */}
+      <section className="tempo-card p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-display text-base font-bold text-[var(--ink-strong)] flex items-center gap-2">
+            <Plug className="h-4 w-4 text-[var(--accent-strong)]" />
+            Gmail, Canvas & External Deadlines
+          </h2>
+          <p className="text-xs text-[var(--muted)]">
+            Sync deadlines from Canvas LMS, Gmail, Google Calendar, Outlook, or pasted syllabi.
+          </p>
+        </div>
+        <Button variant="outline" size="sm" onClick={() => setActiveNav('connections')}>
+          Open Connections
+        </Button>
       </section>
 
       {/* Life Spaces */}

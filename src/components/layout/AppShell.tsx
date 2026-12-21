@@ -12,6 +12,7 @@ import { QuickCaptureDialog } from '@/features/quick-capture/QuickCaptureDialog'
 import { LifeSpaceManagerModal } from '@/features/life-spaces/LifeSpaceManagerModal';
 import { FocusTimerBar } from '@/features/focus/FocusTimerBar';
 import { FindTimeDrawer } from '@/features/calendar/FindTimeDrawer';
+import { useBackgroundAutoSync } from '@/services/integrations/syncEngine';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const preferences = usePreferences();
@@ -19,6 +20,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const clearSpaceFilters = useUiStore((s) => s.clearSpaceFilters);
 
   useKeyboardShortcuts();
+  useBackgroundAutoSync();
 
   // Sync theme, custom accent, density, font scale, and reduced-motion to documentElement
   useEffect(() => {
