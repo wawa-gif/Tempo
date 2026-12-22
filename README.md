@@ -46,6 +46,21 @@ npm run dev
 | `npm run preview` | Preview built production bundle locally |
 | `npm run test:e2e` | Run Playwright end-to-end tests |
 
+## Deploying to GitHub Pages
+
+Tempo ships with a ready-to-use GitHub Actions workflow ([.github/workflows/deploy-pages.yml](./.github/workflows/deploy-pages.yml)) that builds and deploys to **`https://wawa-gif.github.io/Tempo/`** on every push to `main`.
+
+1. Commit and push your changes (including `.github/workflows/deploy-pages.yml`) to `main`.
+2. In your GitHub repository, open **Settings → Pages**.
+3. Under **Build and deployment → Source**, select **GitHub Actions**.
+4. Wait ~1 minute for the **Deploy Tempo to GitHub Pages** workflow to finish, then visit `https://wawa-gif.github.io/Tempo/`.
+
+### Notes for Static GitHub Pages Hosting
+
+- **Local-first storage:** IndexedDB data is scoped to `wawa-gif.github.io` (separate from `localhost`). Use **Settings → Data & Backup → Export JSON Backup** if moving data between local and hosted Tempo.
+- **Gmail OAuth:** Add `https://wawa-gif.github.io` to **Authorized JavaScript origins** in your Google Cloud OAuth 2.0 Web Client ID.
+- **Canvas / External `.ics` feeds:** Because GitHub Pages is static (no `/api/tempo-fetch` middleware), browsers block cross-origin Canvas/ICS fetches directly. On GitHub Pages you can either upload a downloaded `.ics` file in **Connections → Instant Email, Syllabus & .ics Scanner**, paste emails/syllabi directly, or provide an optional **Custom CORS Proxy URL** (e.g., a small Cloudflare Worker) under **Advanced** in the Canvas / Other Apps connection dialogs.
+
 ## Data Storage & Backup Notice
 
 Tempo stores all of your data **locally in your browser's IndexedDB**. No account, cloud server, or internet connection is required.

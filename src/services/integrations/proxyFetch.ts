@@ -36,44 +36,49 @@ export async function fetchExternalResource(
     throw new ExternalFetchError('Only HTTPS (or webcal://) URLs are supported.');
   }
 
-  const proxyEndpoint = options?.customProxyUrl?.trim() || '/api/tempo-fetch';
-  let proxyUnavailable = false;
+  const isStaticPagesHost =
+    typeof window !== 'undefined' && /\.github\.io$/i.test(window.location.hostname);
+  const customProxy = options?.customProxyUrl?.trim();
+  const proxyEndpoint = customProxy || '/api/tempo-fetch';
+  let proxyUnavailable = Boolean(isStaticPagesHost && !customProxy);
 
-  try {
-    const proxyRes = await fetch(proxyEndpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        url: normalizedUrl,
-        headers: options?.headers,
-      }),
-    });
+  if (!proxyUnavailable) {
+    try {
+      const proxyRes = await fetch(proxyEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          url: normalizedUrl,
+          headers: options?.headers,
+        }),
+      });
 
-    if (proxyRes.status === 404 || proxyRes.status === 405) {
-      proxyUnavailable = true;
-    } else {
-      const json = (await proxyRes.json()) as {
-        ok?: boolean;
-        status?: number;
-        contentType?: string;
-        link?: string;
-        body?: string;
-        error?: string;
-      };
-      if (!proxyRes.ok && json.error) {
-        throw new ExternalFetchError(json.error, { status: json.status ?? proxyRes.status });
+      if (proxyRes.status === 404 || proxyRes.status === 405) {
+        proxyUnavailable = true;
+      } else {
+        const json = (await proxyRes.json()) as {
+          ok?: boolean;
+          status?: number;
+          contentType?: string;
+          link?: string;
+          body?: string;
+          error?: string;
+        };
+        if (!proxyRes.ok && json.error) {
+          throw new ExternalFetchError(json.error, { status: json.status ?? proxyRes.status });
+        }
+        return {
+          ok: Boolean(json.ok),
+          status: json.status ?? proxyRes.status,
+          contentType: json.contentType ?? '',
+          link: json.link || undefined,
+          body: json.body ?? '',
+        };
       }
-      return {
-        ok: Boolean(json.ok),
-        status: json.status ?? proxyRes.status,
-        contentType: json.contentType ?? '',
-        link: json.link || undefined,
-        body: json.body ?? '',
-      };
+    } catch (err) {
+      if (err instanceof ExternalFetchError) throw err;
+      proxyUnavailable = true;
     }
-  } catch (err) {
-    if (err instanceof ExternalFetchError) throw err;
-    proxyUnavailable = true;
   }
 
   if (!proxyUnavailable) {

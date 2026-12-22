@@ -173,7 +173,10 @@ function tempoLocalProxyPlugin(): Plugin {
   };
 }
 
+const basePath = process.env.VITE_BASE_PATH || '/';
+
 export default defineConfig({
+  base: basePath,
   plugins: [
     tempoLocalProxyPlugin(),
     react(),
@@ -182,6 +185,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icons/tempo-icon.svg', 'icons/tempo-maskable.svg'],
       manifest: {
+        id: basePath,
         name: 'Tempo — Life, at your own pace',
         short_name: 'Tempo',
         description: 'A personal, local-first calendar and life management space. Time is a resource, not a container.',
@@ -189,7 +193,8 @@ export default defineConfig({
         background_color: '#F6F5ED',
         display: 'standalone',
         orientation: 'any',
-        start_url: '/',
+        start_url: basePath,
+        scope: basePath,
         icons: [
           {
             src: 'icons/tempo-icon.svg',

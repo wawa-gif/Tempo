@@ -91,6 +91,7 @@ export function ConnectionsPage() {
   const [canvasFeedUrl, setCanvasFeedUrl] = useState('');
   const [canvasBaseUrl, setCanvasBaseUrl] = useState('');
   const [canvasToken, setCanvasToken] = useState('');
+  const [canvasProxyUrl, setCanvasProxyUrl] = useState('');
   const [canvasAutoImport, setCanvasAutoImport] = useState(true);
   const [canvasTesting, setCanvasTesting] = useState(false);
   const [canvasTestMsg, setCanvasTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -106,6 +107,7 @@ export function ConnectionsPage() {
   const [icsName, setIcsName] = useState('Google Calendar');
   const [icsProvider, setIcsProvider] = useState<ExternalProvider>('google_calendar');
   const [icsUrl, setIcsUrl] = useState('');
+  const [icsProxyUrl, setIcsProxyUrl] = useState('');
   const [icsSpaceId, setIcsSpaceId] = useState('');
   const [icsAutoImport, setIcsAutoImport] = useState(true);
 
@@ -173,13 +175,17 @@ export function ConnectionsPage() {
       spaceId: canvasSpaceId || undefined,
       autoImportDeadlines: canvasAutoImport,
       syncIntervalMinutes: 60,
-      config: { feedUrl: url },
+      config: {
+        feedUrl: url,
+        customProxyUrl: canvasProxyUrl.trim() || undefined,
+      },
       createdAt: now,
       updatedAt: now,
     };
     await db.externalConnections.put(conn);
     setModalKind(null);
     setCanvasFeedUrl('');
+    setCanvasProxyUrl('');
     void handleSync(conn);
   };
 
@@ -187,7 +193,11 @@ export function ConnectionsPage() {
     setCanvasTesting(true);
     setCanvasTestMsg(null);
     try {
-      const profile = await testCanvasConnection(canvasBaseUrl, canvasToken);
+      const profile = await testCanvasConnection(
+        canvasBaseUrl,
+        canvasToken,
+        canvasProxyUrl.trim() || undefined,
+      );
       setCanvasTestMsg({
         ok: true,
         text: `Connected as ${profile.name}${profile.primaryEmail ? ` (${profile.primaryEmail})` : ''}`,
@@ -217,6 +227,7 @@ export function ConnectionsPage() {
       config: {
         canvasBaseUrl: canvasBaseUrl.trim(),
         canvasToken: canvasToken.trim(),
+        customProxyUrl: canvasProxyUrl.trim() || undefined,
       },
       createdAt: now,
       updatedAt: now,
@@ -225,6 +236,7 @@ export function ConnectionsPage() {
     setModalKind(null);
     setCanvasBaseUrl('');
     setCanvasToken('');
+    setCanvasProxyUrl('');
     setCanvasTestMsg(null);
     void handleSync(conn);
   };
@@ -279,13 +291,17 @@ export function ConnectionsPage() {
       spaceId: icsSpaceId || undefined,
       autoImportDeadlines: icsAutoImport,
       syncIntervalMinutes: 60,
-      config: { feedUrl: icsUrl.trim() },
+      config: {
+        feedUrl: icsUrl.trim(),
+        customProxyUrl: icsProxyUrl.trim() || undefined,
+      },
       createdAt: now,
       updatedAt: now,
     };
     await db.externalConnections.put(conn);
     setModalKind(null);
     setIcsUrl('');
+    setIcsProxyUrl('');
     void handleSync(conn);
   };
 
@@ -881,6 +897,22 @@ export function ConnectionsPage() {
                   <Switch checked={canvasAutoImport} onCheckedChange={setCanvasAutoImport} />
                 </div>
               </div>
+              <details className="rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 text-xs">
+                <summary className="cursor-pointer font-medium text-[var(--muted)]">
+                  Advanced: Custom CORS Proxy URL (optional, for static hosting)
+                </summary>
+                <div className="pt-2 space-y-1">
+                  <Input
+                    placeholder="https://your-proxy.workers.dev/fetch"
+                    value={canvasProxyUrl}
+                    onChange={(e) => setCanvasProxyUrl(e.target.value)}
+                    className="h-8 text-xs"
+                  />
+                  <p className="text-[11px] text-[var(--muted)]">
+                    Not needed locally (npm run dev / preview). Only needed if hosting statically on GitHub Pages without uploading .ics files.
+                  </p>
+                </div>
+              </details>
               <div className="flex justify-end gap-2 pt-2">
                 <Button variant="ghost" size="sm" onClick={() => setModalKind(null)}>
                   Cancel
@@ -920,6 +952,22 @@ export function ConnectionsPage() {
                   onChange={(e) => setCanvasToken(e.target.value)}
                 />
               </label>
+              <details className="rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 text-xs">
+                <summary className="cursor-pointer font-medium text-[var(--muted)]">
+                  Advanced: Custom CORS Proxy URL (optional, for static hosting)
+                </summary>
+                <div className="pt-2 space-y-1">
+                  <Input
+                    placeholder="https://your-proxy.workers.dev/fetch"
+                    value={canvasProxyUrl}
+                    onChange={(e) => setCanvasProxyUrl(e.target.value)}
+                    className="h-8 text-xs"
+                  />
+                  <p className="text-[11px] text-[var(--muted)]">
+                    Not needed locally (npm run dev / preview). Only needed when hosted on GitHub Pages.
+                  </p>
+                </div>
+              </details>
               {canvasTestMsg && (
                 <p
                   className={`text-xs flex items-center gap-1.5 ${
@@ -1103,6 +1151,22 @@ export function ConnectionsPage() {
                 <Switch checked={icsAutoImport} onCheckedChange={setIcsAutoImport} />
               </div>
             </div>
+            <details className="rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 text-xs">
+              <summary className="cursor-pointer font-medium text-[var(--muted)]">
+                Advanced: Custom CORS Proxy URL (optional, for static hosting)
+              </summary>
+              <div className="pt-2 space-y-1">
+                <Input
+                  placeholder="https://your-proxy.workers.dev/fetch"
+                  value={icsProxyUrl}
+                  onChange={(e) => setIcsProxyUrl(e.target.value)}
+                  className="h-8 text-xs"
+                />
+                <p className="text-[11px] text-[var(--muted)]">
+                  Not needed locally (`npm run dev` / `preview`). Only needed when hosted on GitHub Pages.
+                </p>
+              </div>
+            </details>
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="ghost" size="sm" onClick={() => setModalKind(null)}>
                 Cancel
