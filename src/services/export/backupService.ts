@@ -15,6 +15,9 @@ export async function exportTempoBackup(): Promise<TempoBackupPayload> {
     focusSessions,
     externalConnections,
     incomingDeadlines,
+    academicTerms,
+    courses,
+    activityTemplates,
   ] = await Promise.all([
     db.activities.toArray(),
     db.scheduledSessions.toArray(),
@@ -28,15 +31,22 @@ export async function exportTempoBackup(): Promise<TempoBackupPayload> {
     db.focusSessions.toArray(),
     db.externalConnections.toArray(),
     db.incomingDeadlines.toArray(),
+    db.academicTerms.toArray(),
+    db.courses.toArray(),
+    db.activityTemplates.toArray(),
   ]);
 
-  // Never export plaintext API tokens into backup JSON files
+  // Never export plaintext API tokens or Supabase keys into backup JSON files
   const sanitizedConnections = externalConnections.map((conn) => ({
     ...conn,
     config: {
       ...conn.config,
       canvasToken: undefined,
     },
+  }));
+  const sanitizedPrefs = userPreferences.map((p) => ({
+    ...p,
+    cloudSync: p.cloudSync ? { ...p.cloudSync, supabaseAnonKey: undefined } : undefined,
   }));
 
   return {
@@ -51,11 +61,14 @@ export async function exportTempoBackup(): Promise<TempoBackupPayload> {
       projects,
       milestones,
       recurrenceRules,
-      userPreferences,
+      userPreferences: sanitizedPrefs,
       dailyReflections,
       focusSessions,
       externalConnections: sanitizedConnections,
       incomingDeadlines,
+      academicTerms,
+      courses,
+      activityTemplates,
     },
   };
 }
@@ -110,6 +123,9 @@ export async function restoreTempoBackup(
       db.focusSessions,
       db.externalConnections,
       db.incomingDeadlines,
+      db.academicTerms,
+      db.courses,
+      db.activityTemplates,
     ],
     async () => {
       if (mode === 'replace') {
@@ -126,6 +142,9 @@ export async function restoreTempoBackup(
           db.focusSessions.clear(),
           db.externalConnections.clear(),
           db.incomingDeadlines.clear(),
+          db.academicTerms.clear(),
+          db.courses.clear(),
+          db.activityTemplates.clear(),
         ]);
       }
 
@@ -144,6 +163,15 @@ export async function restoreTempoBackup(
       }
       if (data.incomingDeadlines?.length) {
         await db.incomingDeadlines.bulkPut(data.incomingDeadlines);
+      }
+      if (data.academicTerms?.length) {
+        await db.academicTerms.bulkPut(data.academicTerms);
+      }
+      if (data.courses?.length) {
+        await db.courses.bulkPut(data.courses);
+      }
+      if (data.activityTemplates?.length) {
+        await db.activityTemplates.bulkPut(data.activityTemplates);
       }
     },
   );

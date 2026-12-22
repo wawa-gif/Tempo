@@ -299,6 +299,32 @@ export function parseQuickCapture(
     removals.push('tonight');
   }
 
+  let earliestStart: string | undefined;
+  let latestEnd: string | undefined;
+  let uncertain = false;
+  let uncertaintyReason: string | undefined;
+
+  // Detect explicit time-window syntax: "between 4 PM and 8 PM"
+  const windowMatch = workingForChrono.match(
+    /\bbetween\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\s+and\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\b/i,
+  );
+  if (windowMatch) {
+    const startParsed = chrono.parseDate(windowMatch[1]!, referenceDate);
+    const endParsed = chrono.parseDate(windowMatch[2]!, referenceDate);
+    if (startParsed && endParsed) {
+      earliestStart = `${String(startParsed.getHours()).padStart(2, '0')}:${String(startParsed.getMinutes()).padStart(2, '0')}`;
+      latestEnd = `${String(endParsed.getHours()).padStart(2, '0')}:${String(endParsed.getMinutes()).padStart(2, '0')}`;
+      removals.push(windowMatch[0]);
+      confidenceNotes.push(`Time window: ${earliestStart}–${latestEnd}`);
+    }
+  }
+
+  // Flag ambiguous phrasing so Tempo never silently guesses a firm date
+  if (/\b(soon|later|eventually|next\s+month\s+ish|sometime|maybe|probably)\b/i.test(raw) && !hasExplicitTime) {
+    uncertain = true;
+    uncertaintyReason = 'Timing phrase is ambiguous — confirm a date or keep it in Inbox.';
+  }
+
   // 5. Deadline detection
   const hasDeadlineVerb = DEADLINE_VERB_RE.test(raw);
   const hasByOrBefore = /\b(by|before|due)\b/i.test(raw);
@@ -311,6 +337,9 @@ export function parseQuickCapture(
   if (rec.recurrence) {
     type = 'routine';
     schedulingType = rec.recurrence.kind === 'frequency' ? 'frequency' : 'fixed';
+  } else if (earliestStart && latestEnd) {
+    type = 'task';
+    schedulingType = 'time_window';
   } else if (isDeadline) {
     type = 'deadline';
     schedulingType = 'deadline';
@@ -353,6 +382,10 @@ export function parseQuickCapture(
     isAllDay: isAllDay && !isDeadline,
     recurrence: rec.recurrence,
     confidenceNotes,
+    uncertain,
+    uncertaintyReason,
+    earliestStart,
+    latestEnd,
   };
 
   return result;

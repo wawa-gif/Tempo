@@ -220,17 +220,52 @@ export function calculateDayAvailability(params: {
   };
 }
 
+export type TimeOfDayPreference = 'any' | 'morning' | 'afternoon' | 'evening';
+
 export interface FindTimeQuery {
   durationMinutes: number;
   startDate: Date;
   endDate: Date;
   earliestTime?: string; // HH:mm
   latestTime?: string; // HH:mm
+  preferredTimeOfDay?: TimeOfDayPreference;
   preferredDays?: number[]; // 0..6
+  minSessionMinutes?: number;
+  maxSessionMinutes?: number;
+  breakMinutes?: number;
+  allowSplit?: boolean;
   includeBuffer?: boolean;
   maxResults?: number;
   respectPastTime?: boolean;
   now?: Date;
+}
+
+export interface SplitSchedulePlan {
+  satisfied: boolean;
+  mode: 'contiguous' | 'split' | 'partial' | 'none';
+  sessions: AvailableSlot[];
+  totalAllocatedMinutes: number;
+  remainingMinutes: number;
+  explanation: string;
+}
+
+function getEffectiveTimeBounds(
+  earliestTime?: string,
+  latestTime?: string,
+  preferredTimeOfDay: TimeOfDayPreference = 'any',
+): { earliest?: string; latest?: string } {
+  const todBounds: Record<TimeOfDayPreference, { s?: string; e?: string }> = {
+    any: {},
+    morning: { s: '06:00', e: '12:00' },
+    afternoon: { s: '12:00', e: '17:30' },
+    evening: { s: '17:00', e: '22:00' },
+  };
+  const b = todBounds[preferredTimeOfDay];
+  let earliest = earliestTime;
+  let latest = latestTime;
+  if (b.s && (!earliest || b.s > earliest)) earliest = b.s;
+  if (b.e && (!latest || b.e < latest)) latest = b.e;
+  return { earliest, latest };
 }
 
 /**
@@ -248,6 +283,7 @@ export function findAvailableTimeSlots(
     endDate,
     earliestTime,
     latestTime,
+    preferredTimeOfDay = 'any',
     preferredDays,
     includeBuffer = true,
     maxResults = 10,
@@ -255,6 +291,7 @@ export function findAvailableTimeSlots(
     now = new Date(),
   } = query;
 
+  const bounds = getEffectiveTimeBounds(earliestTime, latestTime, preferredTimeOfDay);
   const required = Math.max(15, durationMinutes);
   const results: AvailableSlot[] = [];
   let day = startOfDay(startDate);
@@ -275,8 +312,8 @@ export function findAvailableTimeSlots(
       minSlotMinutes: required,
     });
 
-    const earliest = earliestTime ? setTimeOnDate(day, earliestTime) : daySummary.windowStart;
-    const latest = latestTime ? setTimeOnDate(day, latestTime) : daySummary.windowEnd;
+    const earliest = bounds.earliest ? setTimeOnDate(day, bounds.earliest) : daySummary.windowStart;
+    const latest = bounds.latest ? setTimeOnDate(day, bounds.latest) : daySummary.windowEnd;
 
     for (const slot of daySummary.freeSlots) {
       let s = dateMax([slot.start, earliest]);
@@ -314,6 +351,208 @@ export function findAvailableTimeSlots(
   return results
     .sort((a, b) => a.start.getTime() - b.start.getTime())
     .slice(0, maxResults);
+}
+
+/**
+ * Splits a larger duration across multiple balanced sessions (or uses a single contiguous block
+ * when one fits within `maxSessionMinutes`). Explains constraints transparently if unsatisfied.
+ */
+export function findSplitSchedulePlan(
+  query: FindTimeQuery,
+  blocks: CalendarBlockItem[],
+  preferences: UserPreferences,
+): SplitSchedulePlan {
+  const {
+    durationMinutes,
+    startDate,
+    endDate,
+    earliestTime,
+    latestTime,
+    preferredTimeOfDay = 'any',
+    preferredDays,
+    minSessionMinutes = 30,
+    maxSessionMinutes = 120,
+    breakMinutes = 15,
+    allowSplit = true,
+    includeBuffer = true,
+    respectPastTime = true,
+    now = new Date(),
+  } = query;
+
+  const totalNeeded = Math.max(15, Math.round(durationMinutes));
+  const minChunk = Math.max(15, minSessionMinutes);
+  const maxChunk = Math.max(minChunk, maxSessionMinutes);
+
+  // Try single contiguous fit first if it obeys maxSessionMinutes
+  if (totalNeeded <= maxChunk) {
+    const contiguous = findAvailableTimeSlots(
+      { ...query, durationMinutes: totalNeeded, maxResults: 1 },
+      blocks,
+      preferences,
+    );
+    if (contiguous.length > 0) {
+      return {
+        satisfied: true,
+        mode: 'contiguous',
+        sessions: [contiguous[0]!],
+        totalAllocatedMinutes: totalNeeded,
+        remainingMinutes: 0,
+        explanation: `Fits cleanly in one ${totalNeeded}m uninterrupted window.`,
+      };
+    }
+  }
+
+  if (!allowSplit) {
+    return {
+      satisfied: false,
+      mode: 'none',
+      sessions: [],
+      totalAllocatedMinutes: 0,
+      remainingMinutes: totalNeeded,
+      explanation: `No single uninterrupted ${totalNeeded}m block is free in this range. Enable split scheduling or widen your dates.`,
+    };
+  }
+
+  const bounds = getEffectiveTimeBounds(earliestTime, latestTime, preferredTimeOfDay);
+  const sessions: AvailableSlot[] = [];
+  let remaining = totalNeeded;
+  let day = startOfDay(startDate);
+  const lastDay = startOfDay(endDate);
+  let daysChecked = 0;
+
+  // First pass: at most 1 balanced chunk per day so work spreads calmly across the week
+  const perDayUsed = new Set<string>();
+  const dayGapMap = new Map<string, AvailableSlot[]>();
+
+  while (!isAfter(day, lastDay) && daysChecked < 90) {
+    daysChecked++;
+    if (preferredDays && preferredDays.length > 0 && !preferredDays.includes(day.getDay())) {
+      day = addDays(day, 1);
+      continue;
+    }
+
+    const summary = calculateDayAvailability({
+      day,
+      blocks,
+      preferences,
+      includeTravelBuffer: includeBuffer,
+      includeTentative: false,
+      minSlotMinutes: minChunk,
+    });
+    const earliest = bounds.earliest ? setTimeOnDate(day, bounds.earliest) : summary.windowStart;
+    const latest = bounds.latest ? setTimeOnDate(day, bounds.latest) : summary.windowEnd;
+
+    const validSlots: AvailableSlot[] = [];
+    for (const slot of summary.freeSlots) {
+      let s = dateMax([slot.start, earliest]);
+      const e = dateMin([slot.end, latest]);
+      if (respectPastTime && isSameDay(day, now) && isBefore(s, now)) {
+        const mins = now.getHours() * 60 + now.getMinutes();
+        s = addMinutes(startOfDay(now), Math.ceil(mins / 15) * 15);
+      }
+      const dur = differenceInMinutes(e, s);
+      if (dur >= minChunk) {
+        validSlots.push({
+          start: s,
+          end: e,
+          durationMinutes: dur,
+          dateKey: toDateKey(day),
+        });
+      }
+    }
+    if (validSlots.length > 0) {
+      dayGapMap.set(toDateKey(day), validSlots);
+    }
+    day = addDays(day, 1);
+  }
+
+  for (const [dateKey, gaps] of dayGapMap.entries()) {
+    if (remaining <= 0) break;
+    const gap = gaps[0]!;
+    const alloc = Math.min(remaining, maxChunk, gap.durationMinutes);
+    const roundedAlloc = alloc === remaining ? alloc : Math.floor(alloc / 15) * 15;
+    if (roundedAlloc < minChunk && roundedAlloc < remaining) continue;
+    const end = addMinutes(gap.start, roundedAlloc);
+    sessions.push({
+      start: gap.start,
+      end,
+      durationMinutes: roundedAlloc,
+      dateKey,
+      reason: `Balanced daily chunk (${roundedAlloc}m)`,
+    });
+    remaining -= roundedAlloc;
+    perDayUsed.add(dateKey);
+  }
+
+  // Second pass: if still remaining, allocate extra chunks respecting breakMinutes inside gaps
+  if (remaining > 0) {
+    for (const [dateKey, gaps] of dayGapMap.entries()) {
+      if (remaining <= 0) break;
+      for (const gap of gaps) {
+        if (remaining <= 0) break;
+        const alreadyOnGap = sessions.filter(
+          (s) =>
+            s.dateKey === dateKey &&
+            s.start.getTime() >= gap.start.getTime() &&
+            s.end.getTime() <= gap.end.getTime(),
+        );
+        let cursor = gap.start;
+        if (alreadyOnGap.length > 0) {
+          const last = alreadyOnGap[alreadyOnGap.length - 1]!;
+          cursor = addMinutes(last.end, breakMinutes);
+        }
+        while (remaining > 0) {
+          const avail = differenceInMinutes(gap.end, cursor);
+          if (avail < Math.min(minChunk, remaining)) break;
+          const alloc = Math.min(remaining, maxChunk, avail);
+          const end = addMinutes(cursor, alloc);
+          sessions.push({
+            start: cursor,
+            end,
+            durationMinutes: alloc,
+            dateKey,
+            reason: `Extra session (${breakMinutes}m break before)`,
+          });
+          remaining -= alloc;
+          cursor = addMinutes(end, breakMinutes);
+        }
+      }
+    }
+  }
+
+  sessions.sort((a, b) => a.start.getTime() - b.start.getTime());
+  const allocated = totalNeeded - Math.max(0, remaining);
+
+  if (sessions.length === 0) {
+    return {
+      satisfied: false,
+      mode: 'none',
+      sessions: [],
+      totalAllocatedMinutes: 0,
+      remainingMinutes: totalNeeded,
+      explanation: `No open window of at least ${minChunk}m was found between ${toDateKey(startDate)} and ${toDateKey(endDate)}. Check protected time, time-of-day filters, or extend the deadline window.`,
+    };
+  }
+
+  if (remaining > 0) {
+    return {
+      satisfied: false,
+      mode: 'partial',
+      sessions,
+      totalAllocatedMinutes: allocated,
+      remainingMinutes: remaining,
+      explanation: `Only ${allocated}m of ${totalNeeded}m fits before ${toDateKey(endDate)} (${remaining}m short). Try lowering min session size, adjusting protected time, or extending the window.`,
+    };
+  }
+
+  return {
+    satisfied: true,
+    mode: sessions.length === 1 ? 'contiguous' : 'split',
+    sessions,
+    totalAllocatedMinutes: allocated,
+    remainingMinutes: 0,
+    explanation: `Split across ${sessions.length} session${sessions.length === 1 ? '' : 's'} respecting breaks, buffers, and protected time.`,
+  };
 }
 
 export interface ProjectConflictReport {

@@ -18,11 +18,11 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useExternalConnections, useIncomingDeadlines, useLifeSpaces, usePreferences } from '@/hooks/useLiveData';
+import { useActivities, useExternalConnections, useIncomingDeadlines, useLifeSpaces, usePreferences } from '@/hooks/useLiveData';
 import { db } from '@/services/database/db';
 import { useUndoStore } from '@/stores/undoStore';
 import { useUiStore } from '@/stores/uiStore';
-import { createId, formatDeadlineDisplay } from '@/lib/utils';
+import { cn, createId, formatDeadlineDisplay } from '@/lib/utils';
 import type { ExternalConnection, ExternalProvider } from '@/types/domain';
 import { PROVIDER_META, type DetectedExternalItem } from '@/services/integrations/types';
 import { testCanvasConnection } from '@/services/integrations/canvasApiConnector';
@@ -73,6 +73,7 @@ const OTHER_APP_PRESETS: {
 ];
 
 export function ConnectionsPage() {
+  const activities = useActivities();
   const connections = useExternalConnections();
   const incomingDeadlines = useIncomingDeadlines();
   const spaces = useLifeSpaces();
@@ -115,6 +116,9 @@ export function ConnectionsPage() {
   const [scanText, setScanText] = useState('');
   const [scanSpaceId, setScanSpaceId] = useState('space_academic');
   const [scanBusy, setScanBusy] = useState(false);
+  const [scanEdits, setScanEdits] = useState<
+    Record<string, { title?: string; deadline?: string; include?: boolean }>
+  >({});
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const pendingItems = useMemo(
@@ -133,6 +137,30 @@ export function ConnectionsPage() {
   const scannedPreview: DetectedExternalItem[] = useMemo(
     () => (scanText.trim() ? extractDeadlinesFromRawText(scanText) : []),
     [scanText],
+  );
+
+  const existingTitleSet = useMemo(() => {
+    const s = new Set<string>();
+    for (const a of activities) {
+      s.add(`${a.title.trim().toLowerCase()}|${(a.deadline ?? '').slice(0, 10)}`);
+    }
+    return s;
+  }, [activities]);
+
+  const effectiveScannedItems = useMemo(
+    () =>
+      scannedPreview
+        .map((item) => {
+          const edit = scanEdits[item.externalId];
+          const title = edit?.title ?? item.title;
+          const deadline = edit?.deadline !== undefined ? edit.deadline : item.deadline;
+          const isDuplicate = existingTitleSet.has(
+            `${title.trim().toLowerCase()}|${(deadline ?? '').slice(0, 10)}`,
+          );
+          const include = edit?.include ?? (!isDuplicate && item.confidence === 'high');
+          return { item: { ...item, title, deadline }, isDuplicate, include };
+        }),
+    [scannedPreview, scanEdits, existingTitleSet],
   );
 
   const handleSync = async (conn: ExternalConnection) => {
@@ -306,16 +334,18 @@ export function ConnectionsPage() {
   };
 
   const handleImportScanned = async (autoAdd: boolean) => {
-    if (scannedPreview.length === 0) return;
+    const chosen = effectiveScannedItems.filter((x) => x.include).map((x) => x.item);
+    if (chosen.length === 0) return;
     setScanBusy(true);
     try {
-      const res = await importDetectedItemsDirectly(scannedPreview, {
+      const res = await importDetectedItemsDirectly(chosen, {
         provider: 'email_paste',
         name: 'Email & Syllabus Scanner',
         spaceId: scanSpaceId || undefined,
         autoAdd,
       });
       setScanText('');
+      setScanEdits({});
       pushToast({
         message: autoAdd
           ? `Added ${res.importedCount} deadline${res.importedCount === 1 ? '' : 's'} to Calendar`
@@ -623,28 +653,81 @@ export function ConnectionsPage() {
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              {scannedPreview.map((item) => (
-                <div
-                  key={item.externalId}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-xs)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs"
-                >
-                  <div className="min-w-0 flex-1">
-                    <span className="font-semibold text-[var(--ink-strong)]">{item.title}</span>
-                    {item.courseName && (
-                      <span className="ml-1.5 text-[var(--muted)]">[{item.courseName}]</span>
+            <div className="space-y-2">
+              {effectiveScannedItems.map(({ item, isDuplicate, include }) => {
+                const isUncertain = item.confidence !== 'high' || !item.deadline;
+                return (
+                  <div
+                    key={item.externalId}
+                    className={cn(
+                      'flex flex-col gap-2 rounded-[var(--radius-sm)] border bg-[var(--surface)] px-3 py-2.5 text-xs',
+                      isUncertain ? 'border-[var(--warning)]/50' : 'border-[var(--border)]',
+                      !include && 'opacity-65',
                     )}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={include}
+                        onChange={(e) =>
+                          setScanEdits((prev) => ({
+                            ...prev,
+                            [item.externalId]: {
+                              ...prev[item.externalId],
+                              include: e.target.checked,
+                            },
+                          }))
+                        }
+                        aria-label={`Include ${item.title}`}
+                        className="h-3.5 w-3.5 accent-[var(--accent)] cursor-pointer"
+                      />
+                      <Input
+                        value={item.title}
+                        onChange={(e) =>
+                          setScanEdits((prev) => ({
+                            ...prev,
+                            [item.externalId]: {
+                              ...prev[item.externalId],
+                              title: e.target.value,
+                            },
+                          }))
+                        }
+                        className="h-7 flex-1 min-w-[160px] text-xs font-semibold"
+                        aria-label="Edit extracted title"
+                      />
+                      <Input
+                        type="date"
+                        value={(item.deadline ?? '').slice(0, 10)}
+                        onChange={(e) =>
+                          setScanEdits((prev) => ({
+                            ...prev,
+                            [item.externalId]: {
+                              ...prev[item.externalId],
+                              deadline: e.target.value,
+                            },
+                          }))
+                        }
+                        className="h-7 w-36 text-xs tabular-nums"
+                        aria-label="Edit extracted date"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pl-5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant={item.confidence === 'high' ? 'success' : 'warning'}>
+                          {isUncertain ? 'Needs review' : 'High confidence'}
+                        </Badge>
+                        {isDuplicate && <Badge variant="neutral">Possible duplicate</Badge>}
+                        {item.courseName && (
+                          <span className="text-[11px] text-[var(--muted)]">[{item.courseName}]</span>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-[var(--muted)] tabular-nums">
+                        {formatDeadlineDisplay(item.deadline, item.deadlineHasTime, preferences.timeFormat)}
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Badge variant={item.confidence === 'high' ? 'success' : 'warning'}>
-                      {item.confidence}
-                    </Badge>
-                    <span className="font-medium text-[var(--warning)] tabular-nums">
-                      {formatDeadlineDisplay(item.deadline, item.deadlineHasTime, preferences.timeFormat)}
-                    </span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

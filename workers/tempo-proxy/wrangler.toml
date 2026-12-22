@@ -1,0 +1,13 @@
+name = "tempo-proxy"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+[vars]
+# Restrict to your deployed GitHub Pages origin(s) and local dev
+ALLOWED_ORIGINS = "https://wawa-gif.github.io,http://localhost:5173"
+# Example Canvas / calendar allowlist (customize for your school domain!)
+ALLOWED_HOSTS = "*.instructure.com,calendar.google.com,outlook.office365.com,outlook.live.com"
+MAX_BYTES = "10485760"
+RATE_LIMIT_PER_MIN = "60"
+
+# Set optional bearer token via: npx wrangler secret put PROXY_ACCESS_TOKEN

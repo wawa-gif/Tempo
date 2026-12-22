@@ -43,4 +43,54 @@ test.describe('Tempo E2E Acceptance Scenarios', () => {
     await page.getByRole('tab', { name: 'Workload' }).click();
     await expect(page.getByText(/Daily Load vs Planning Capacity/i)).toBeVisible();
   });
+
+  test('Tempo 2.0: Today decision actions, Plan My Week, Academic Hub, Capacity Month & Horizontal Timeline', async ({ page }) => {
+    await page.goto('/');
+    const loadBtn = page.getByRole('button', { name: /Load sample week/i });
+    if (await loadBtn.isVisible()) {
+      await loadBtn.click();
+    }
+
+    // Today: What can I do right now? & Daily Closure
+    await page.getByRole('button', { name: /What can I do right now\?/i }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: /done for today/i }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Plan My Week workspace + capacity ledger
+    await page.getByRole('button', { name: /^Plan Week/i }).first().click();
+    await expect(page.getByRole('heading', { name: /Plan My Week/i })).toBeVisible();
+    await expect(page.getByLabel('Workload capacity ledger')).toBeVisible();
+
+    // Academic Hub
+    await page.getByRole('button', { name: /^Academic/i }).first().click();
+    await expect(page.getByText(/Academic Hub/i)).toBeVisible();
+
+    // Calendar: Horizontal Timeline & Capacity Month
+    await page.getByRole('button', { name: /^Calendar/i }).first().click();
+    await page.getByRole('tab', { name: 'Timeline' }).click();
+    await expect(page.getByText(/Compare daily open capacity horizontally/i)).toBeVisible();
+
+    await page.getByRole('tab', { name: 'Month' }).click();
+    await page.getByRole('button', { name: /^Capacity$/i }).click();
+    await expect(page.getByText(/Shows usable open time per day/i)).toBeVisible();
+  });
+
+  test('Tempo 2.0: mobile navigation exposes Plan Week & Academic Hub without horizontal overflow', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(false);
+
+    await page.getByRole('button', { name: /^More$/i }).click();
+    await expect(page.getByRole('button', { name: /Plan Week/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Academic Hub/i })).toBeVisible();
+  });
 });

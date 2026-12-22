@@ -2,8 +2,11 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/services/database/db';
 import { buildDefaultPreferences } from '@/services/database/seedDefaults';
 import type {
+  AcademicTerm,
   Activity,
+  ActivityTemplate,
   Category,
+  Course,
   DailyReflection,
   ExternalConnection,
   FocusSessionRecord,
@@ -13,6 +16,8 @@ import type {
   Project,
   RecurrenceRule,
   ScheduledSession,
+  SyncConflictRecord,
+  SyncOutboxEntry,
   UserPreferences,
 } from '@/types/domain';
 
@@ -27,6 +32,11 @@ const EMPTY_REFLECTIONS: DailyReflection[] = [];
 const EMPTY_FOCUS: FocusSessionRecord[] = [];
 const EMPTY_CONNECTIONS: ExternalConnection[] = [];
 const EMPTY_INCOMING: IncomingDeadlineItem[] = [];
+const EMPTY_TERMS: AcademicTerm[] = [];
+const EMPTY_COURSES: Course[] = [];
+const EMPTY_TEMPLATES: ActivityTemplate[] = [];
+const EMPTY_OUTBOX: SyncOutboxEntry[] = [];
+const EMPTY_CONFLICTS: SyncConflictRecord[] = [];
 const FALLBACK_PREFS = buildDefaultPreferences();
 
 export function usePreferences(): UserPreferences {
@@ -100,6 +110,31 @@ export function useExternalConnections(): ExternalConnection[] {
 export function useIncomingDeadlines(): IncomingDeadlineItem[] {
   const rows = useLiveQuery(() => db.incomingDeadlines.toArray(), []);
   return rows ?? EMPTY_INCOMING;
+}
+
+export function useAcademicTerms(): AcademicTerm[] {
+  const rows = useLiveQuery(() => db.academicTerms.toArray(), []);
+  return rows ?? EMPTY_TERMS;
+}
+
+export function useCourses(): Course[] {
+  const rows = useLiveQuery(() => db.courses.toArray(), []);
+  return rows ?? EMPTY_COURSES;
+}
+
+export function useActivityTemplates(): ActivityTemplate[] {
+  const rows = useLiveQuery(() => db.activityTemplates.toArray(), []);
+  return rows ?? EMPTY_TEMPLATES;
+}
+
+export function useSyncOutbox(): SyncOutboxEntry[] {
+  const rows = useLiveQuery(() => db.syncOutbox.filter((e) => !e.syncedAt).toArray(), []);
+  return rows ?? EMPTY_OUTBOX;
+}
+
+export function useSyncConflicts(): SyncConflictRecord[] {
+  const rows = useLiveQuery(() => db.syncConflicts.toArray(), []);
+  return rows ?? EMPTY_CONFLICTS;
 }
 
 export function useTempoSnapshot() {

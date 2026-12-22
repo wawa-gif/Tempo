@@ -1,7 +1,10 @@
 import {
   CalendarDays,
   FolderKanban,
+  GraduationCap,
+  HelpCircle,
   Inbox,
+  LayoutGrid,
   LineChart,
   MoreHorizontal,
   Plug,
@@ -35,6 +38,8 @@ const MORE_ITEMS: {
   description: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
+  { id: 'plan', label: 'Plan Week', description: 'Unscheduled work beside capacity', icon: LayoutGrid },
+  { id: 'academic', label: 'Academic Hub', description: 'Terms, courses & exam prep', icon: GraduationCap },
   { id: 'routines', label: 'Routines', description: 'Recurring & frequency habits', icon: Repeat },
   { id: 'insights', label: 'Insights', description: 'Time distribution & budgets', icon: LineChart },
   { id: 'connections', label: 'Connections', description: 'Sync Canvas, Gmail & ICS feeds', icon: Plug },
@@ -45,6 +50,7 @@ export function MobileNav() {
   const activeNav = useUiStore((s) => s.activeNav);
   const setActiveNav = useUiStore((s) => s.setActiveNav);
   const openQuickCapture = useUiStore((s) => s.openQuickCapture);
+  const openTutorial = useUiStore((s) => s.openTutorial);
   const mobileMoreOpen = useUiStore((s) => s.mobileMoreOpen);
   const setMobileMoreOpen = useUiStore((s) => s.setMobileMoreOpen);
   const activeSpaceIds = useUiStore((s) => s.activeSpaceIds);
@@ -53,6 +59,8 @@ export function MobileNav() {
   const spaces = useLifeSpaces();
 
   const isMoreActive =
+    activeNav === 'plan' ||
+    activeNav === 'academic' ||
     activeNav === 'routines' ||
     activeNav === 'insights' ||
     activeNav === 'connections' ||
@@ -172,6 +180,16 @@ export function MobileNav() {
                     </button>
                   );
                 })}
+                <button
+                  onClick={() => openTutorial('tour', 0)}
+                  className="flex w-full items-center gap-3 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 py-3 text-left text-[var(--ink)] transition-colors cursor-pointer"
+                >
+                  <HelpCircle className="h-5 w-5 text-[var(--accent-strong)] shrink-0" />
+                  <div>
+                    <p className="text-sm font-semibold">Guide & Tour</p>
+                    <p className="text-xs text-[var(--muted)]">Interactive walkthrough & shortcuts</p>
+                  </div>
+                </button>
               </div>
 
               <div className="mt-5 pt-4 border-t border-[var(--border)]">

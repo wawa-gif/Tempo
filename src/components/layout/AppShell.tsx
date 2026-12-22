@@ -12,6 +12,9 @@ import { QuickCaptureDialog } from '@/features/quick-capture/QuickCaptureDialog'
 import { LifeSpaceManagerModal } from '@/features/life-spaces/LifeSpaceManagerModal';
 import { FocusTimerBar } from '@/features/focus/FocusTimerBar';
 import { FindTimeDrawer } from '@/features/calendar/FindTimeDrawer';
+import { TutorialOverlay } from '@/features/tutorial/TutorialOverlay';
+import { AssignmentPrepModal } from '@/features/academic/AssignmentPrepModal';
+import { ReminderHost } from '@/features/notifications/ReminderHost';
 import { useBackgroundAutoSync } from '@/services/integrations/syncEngine';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -87,6 +90,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <MobileNav />
         <QuickCaptureDialog />
         <FindTimeDrawer />
+        <AssignmentPrepModal />
+        <ReminderHost />
+        <TutorialOverlay />
         <LifeSpaceManagerModal />
         <FocusTimerBar />
         <UndoToastHost />

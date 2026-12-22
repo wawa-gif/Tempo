@@ -1,16 +1,49 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AppShell } from '@/components/layout/AppShell';
 import { ensureSeeded } from '@/services/database/seedDefaults';
 import { useUiStore } from '@/stores/uiStore';
 import { TodayPage } from '@/features/today/TodayPage';
-import { CalendarPage } from '@/features/calendar/CalendarPage';
-import { InboxPage } from '@/features/inbox/InboxPage';
-import { ProjectsPage } from '@/features/projects/ProjectsPage';
-import { RoutinesPage } from '@/features/routines/RoutinesPage';
-import { InsightsPage } from '@/features/insights/InsightsPage';
-import { ConnectionsPage } from '@/features/connections/ConnectionsPage';
-import { SettingsPage } from '@/features/settings/SettingsPage';
+
+// Route-level code splitting keeps the initial Today bundle lean
+const PlanWeekPage = lazy(() =>
+  import('@/features/plan/PlanWeekPage').then((m) => ({ default: m.PlanWeekPage })),
+);
+const CalendarPage = lazy(() =>
+  import('@/features/calendar/CalendarPage').then((m) => ({ default: m.CalendarPage })),
+);
+const InboxPage = lazy(() =>
+  import('@/features/inbox/InboxPage').then((m) => ({ default: m.InboxPage })),
+);
+const ProjectsPage = lazy(() =>
+  import('@/features/projects/ProjectsPage').then((m) => ({ default: m.ProjectsPage })),
+);
+const AcademicHubPage = lazy(() =>
+  import('@/features/academic/AcademicHubPage').then((m) => ({ default: m.AcademicHubPage })),
+);
+const RoutinesPage = lazy(() =>
+  import('@/features/routines/RoutinesPage').then((m) => ({ default: m.RoutinesPage })),
+);
+const InsightsPage = lazy(() =>
+  import('@/features/insights/InsightsPage').then((m) => ({ default: m.InsightsPage })),
+);
+const ConnectionsPage = lazy(() =>
+  import('@/features/connections/ConnectionsPage').then((m) => ({ default: m.ConnectionsPage })),
+);
+const SettingsPage = lazy(() =>
+  import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
+
+function RouteFallback() {
+  return (
+    <div className="flex min-h-[50dvh] items-center justify-center text-xs text-[var(--muted)]">
+      <div className="flex items-center gap-2">
+        <span className="h-2 w-2 rounded-full bg-[var(--accent)] animate-pulse" />
+        <span>Loading view...</span>
+      </div>
+    </div>
+  );
+}
 
 export function App() {
   const activeNav = useUiStore((s) => s.activeNav);
@@ -43,14 +76,18 @@ export function App() {
           exit={{ opacity: 0, y: -4 }}
           transition={{ duration: 0.16, ease: 'easeOut' }}
         >
-          {activeNav === 'today' && <TodayPage />}
-          {activeNav === 'calendar' && <CalendarPage />}
-          {activeNav === 'inbox' && <InboxPage />}
-          {activeNav === 'projects' && <ProjectsPage />}
-          {activeNav === 'routines' && <RoutinesPage />}
-          {activeNav === 'insights' && <InsightsPage />}
-          {activeNav === 'connections' && <ConnectionsPage />}
-          {activeNav === 'settings' && <SettingsPage />}
+          <Suspense fallback={<RouteFallback />}>
+            {activeNav === 'today' && <TodayPage />}
+            {activeNav === 'plan' && <PlanWeekPage />}
+            {activeNav === 'calendar' && <CalendarPage />}
+            {activeNav === 'inbox' && <InboxPage />}
+            {activeNav === 'projects' && <ProjectsPage />}
+            {activeNav === 'academic' && <AcademicHubPage />}
+            {activeNav === 'routines' && <RoutinesPage />}
+            {activeNav === 'insights' && <InsightsPage />}
+            {activeNav === 'connections' && <ConnectionsPage />}
+            {activeNav === 'settings' && <SettingsPage />}
+          </Suspense>
         </motion.div>
       </AnimatePresence>
     </AppShell>

@@ -31,9 +31,11 @@ export type SessionStatus = 'scheduled' | 'in_progress' | 'completed' | 'missed'
 
 export type NavSection =
   | 'today'
+  | 'plan'
   | 'calendar'
   | 'inbox'
   | 'projects'
+  | 'academic'
   | 'routines'
   | 'insights'
   | 'connections'
@@ -56,6 +58,9 @@ export interface ExternalSourceMeta {
   courseName?: string;
   sender?: string;
   lastSyncedAt: string;
+  previousDeadline?: string;
+  removedAt?: string;
+  hasDeadlineConflict?: boolean;
 }
 
 export interface ExternalConnectionConfig {
@@ -113,11 +118,138 @@ export interface IncomingDeadlineItem {
 export type CalendarViewMode =
   | 'day'
   | 'week'
+  | 'timeline'
   | 'month'
   | 'year'
   | 'agenda'
   | 'availability'
   | 'workload';
+
+export type DashboardSectionId =
+  | 'now_next'
+  | 'daily_actions'
+  | 'needs_attention'
+  | 'timeline'
+  | 'priorities'
+  | 'deadlines'
+  | 'projects';
+
+export interface DashboardSectionPref {
+  id: DashboardSectionId;
+  visible: boolean;
+}
+
+export interface ReminderPreferences {
+  enabled: boolean;
+  browserNotifications: boolean;
+  eventLeadMinutes: number;
+  deadlineLeadHours: number;
+  dailyPlanTime?: string; // HH:mm
+  weeklyPlanDay?: number; // 0..6
+  quietHours: HoursRange;
+}
+
+export interface CloudSyncPreferences {
+  enabled: boolean;
+  supabaseUrl?: string;
+  supabaseAnonKey?: string;
+  userEmail?: string;
+  lastSyncedAt?: string;
+}
+
+export interface AcademicTerm {
+  id: string;
+  name: string;
+  academicYear: string;
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  isActive: boolean;
+  archivedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CourseLink {
+  label: string;
+  url: string;
+}
+
+export interface Course {
+  id: string;
+  termId?: string;
+  spaceId: string;
+  categoryId?: string;
+  code: string;
+  name: string;
+  instructor?: string;
+  color: string;
+  scheduleSummary?: string;
+  links: CourseLink[];
+  notes?: string;
+  archivedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ActivityTemplateStep {
+  title: string;
+  durationMinutes: number;
+}
+
+export interface ActivityTemplate {
+  id: string;
+  kind: 'quick_capture' | 'assignment_prep';
+  name: string;
+  defaultTitle?: string;
+  type: ActivityType;
+  schedulingType: SchedulingType;
+  estimatedDuration?: number;
+  spaceId?: string;
+  energyLevel?: EnergyLevel;
+  steps?: ActivityTemplateStep[];
+  createdAt: string;
+}
+
+export type SyncEntityType =
+  | 'activity'
+  | 'session'
+  | 'project'
+  | 'milestone'
+  | 'lifeSpace'
+  | 'course'
+  | 'term';
+
+export interface SyncOutboxEntry {
+  id: string;
+  entityType: SyncEntityType;
+  entityId: string;
+  operation: 'upsert' | 'delete';
+  payloadJson: string;
+  recordVersion: number;
+  updatedAt: string;
+  syncedAt?: string;
+}
+
+export interface SyncConflictRecord {
+  id: string;
+  entityType: SyncEntityType;
+  entityId: string;
+  title: string;
+  localJson: string;
+  remoteJson: string;
+  localUpdatedAt: string;
+  remoteUpdatedAt: string;
+  status: 'open' | 'resolved_local' | 'resolved_remote' | 'merged';
+  detectedAt: string;
+  resolvedAt?: string;
+}
+
+export interface DeliveredReminder {
+  id: string;
+  targetKey: string;
+  kind: 'event' | 'deadline' | 'daily_plan' | 'weekly_plan' | 'conflict';
+  deliveredAt: string;
+}
 
 export type ThemeId = 'matcha' | 'midnight' | 'paper' | 'ocean' | 'lavender';
 export type DensityMode = 'comfortable' | 'compact';
@@ -146,6 +278,15 @@ export interface Activity {
   categoryId?: string;
   projectId?: string;
   milestoneId?: string;
+  courseId?: string;
+  termId?: string;
+  /** Optional prerequisite activity IDs that should be finished first */
+  dependsOnActivityIds?: string[];
+  /** Optional per-activity reminder override in minutes */
+  reminderMinutesBefore?: number;
+  /** Monotonic version counter used for cross-device conflict detection */
+  version?: number;
+  deletedAt?: string;
   /** Estimated total duration in minutes */
   estimatedDuration?: number;
   /** Actual recorded duration in minutes (accumulated from sessions + focus timer) */
@@ -322,6 +463,13 @@ export interface UserPreferences {
   reducedMotion: boolean;
   fontScale: FontScaleMode;
   sampleDataDismissed?: boolean;
+  tutorialCompleted?: boolean;
+  dashboardSections?: DashboardSectionPref[];
+  recentSpaceIds?: string[];
+  recentProjectIds?: string[];
+  recentDurations?: number[];
+  reminders?: ReminderPreferences;
+  cloudSync?: CloudSyncPreferences;
   updatedAt: string;
 }
 
@@ -404,6 +552,10 @@ export interface ParsedQuickCapture {
     timesPerPeriod?: number;
   };
   confidenceNotes: string[];
+  uncertain?: boolean;
+  uncertaintyReason?: string;
+  earliestStart?: string;
+  latestEnd?: string;
 }
 
 export interface TempoBackupPayload {
@@ -423,5 +575,8 @@ export interface TempoBackupPayload {
     focusSessions: FocusSessionRecord[];
     externalConnections?: ExternalConnection[];
     incomingDeadlines?: IncomingDeadlineItem[];
+    academicTerms?: AcademicTerm[];
+    courses?: Course[];
+    activityTemplates?: ActivityTemplate[];
   };
 }

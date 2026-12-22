@@ -61,3 +61,17 @@ Status legend: `[x]` Complete & Verified · `[~]` In Progress · `[ ]` Pending
 - [x] Connections UI + source badges & clickable links in Today, Agenda, and Activity Inspector
 - [x] Integration tests (`src/tests/integrations.test.ts`, 11/11 passing; 31/31 total tests passing)
 - [x] Full-term Canvas & ICS fix: `VALARM`/`VTODO`/`RRULE` ICS parsing, paginated Canvas API without `bucket=upcoming`, unblocked future deadlines in Today/Agenda/Year, sync date-span diagnostics & Canvas `.ics` rolling-window tip
+
+## Phase 8 — GitHub Pages & Interactive User Tutorial
+- [x] GitHub Pages Actions workflow (`.github/workflows/deploy-pages.yml`), dynamic `VITE_BASE_PATH`, relative icon paths, static host proxy handling, and optional custom CORS proxy input
+- [x] Interactive 7-step live walkthrough tour & `?` Shortcuts / Visual Legend reference (`src/features/tutorial/`) wired into sidebar, mobile More menu, Today header/welcome banner, and Settings
+- [x] Tutorial integration tests (`src/tests/tutorial.test.tsx`)
+
+## Phase 9 — Tempo 2.0 (Availability-First Planning & Reliability)
+- [x] P0: `AUDIT.md`, Dexie v3 non-destructive schema migration, starter templates, route-level `React.lazy()` code splitting
+- [x] P1: Today 2.0 (`Now / Next / Later`, `Needs Your Attention`, `What Can I Do Right Now?`, `DailyClosureModal`, `AdaptiveDailyTimeline`, `Customize Today`), Quick Capture 2.0, grouped sidebar (`Plan / Organize / Space`), Inbox contextual menus
+- [x] P2: `PlanWeekPage` split-pane workspace with non-double-counting capacity ledger, upgraded `FindTimeDrawer` (split scheduling + constraint explanations), `SmartRescheduleModal`
+- [x] P3: `AcademicHubPage` (terms & courses), `AssignmentPrepModal`, Canvas moved-deadline conflict detection & removed-item preservation, enhanced editable syllabus review UI
+- [x] P4: Capacity-based `MonthView` (`Events | Capacity`), `HorizontalTimelineView` (`Timeline` tab)
+- [x] P5: Optional Supabase sync architecture (`supabase/schema.sql`, outbox, conflict resolver), hardened Cloudflare Worker proxy (`workers/tempo-proxy/`), foreground reminders & quiet hours, `.github/workflows/ci.yml`, `src/tests/tempo2.test.ts` (39/39 Vitest tests passing), expanded `e2e/tempo.spec.ts`
+- [ ] Optional live external deployments (requires user accounts/credentials): Supabase live sync project, Cloudflare Worker deployment, Google Cloud Gmail OAuth client ID

@@ -91,6 +91,7 @@ export function ActivityInspector({
   const startFocus = useFocusStore((s) => s.start);
   const pushToast = useUndoStore((s) => s.pushToast);
   const openFindTime = useUiStore((s) => s.openFindTime);
+  const openAssignmentPrep = useUiStore((s) => s.openAssignmentPrep);
 
   const activity = activities.find((a) => a.id === activityId);
   const linkedSessions = useMemo(
@@ -261,6 +262,18 @@ export function ActivityInspector({
           {activity.isSample && <Badge variant="neutral">Sample</Badge>}
         </div>
         <div className="flex items-center gap-1">
+          {activity.deadline && !isCompleted && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => openAssignmentPrep(activity.id)}
+              title="Break down and schedule preparation sessions"
+              className="text-xs"
+            >
+              <Sparkles className="h-3 w-3 text-[var(--accent-strong)]" />
+              Prep
+            </Button>
+          )}
           <Button
             variant="soft"
             size="sm"
@@ -284,28 +297,40 @@ export function ActivityInspector({
       <div className="flex-1 overflow-y-auto tempo-scroll px-4 py-4 space-y-5">
         {/* External source link banner */}
         {activity.externalSource && (
-          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 text-xs">
-            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-              <SourceBadge
-                provider={activity.externalSource.provider}
-                courseName={activity.externalSource.courseName}
-              />
-              {activity.externalSource.sender && (
-                <span className="text-[11px] text-[var(--muted)] truncate max-w-[160px]">
-                  {activity.externalSource.sender}
-                </span>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                <SourceBadge
+                  provider={activity.externalSource.provider}
+                  courseName={activity.externalSource.courseName}
+                />
+                {activity.externalSource.sender && (
+                  <span className="text-[11px] text-[var(--muted)] truncate max-w-[160px]">
+                    {activity.externalSource.sender}
+                  </span>
+                )}
+              </div>
+              {activity.externalSource.externalUrl && (
+                <a
+                  href={activity.externalSource.externalUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-[var(--accent-strong)] hover:underline shrink-0"
+                >
+                  {PROVIDER_META[activity.externalSource.provider].openLabel}
+                  <ExternalLink className="h-3 w-3" />
+                </a>
               )}
             </div>
-            {activity.externalSource.externalUrl && (
-              <a
-                href={activity.externalSource.externalUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 font-semibold text-[var(--accent-strong)] hover:underline shrink-0"
-              >
-                {PROVIDER_META[activity.externalSource.provider].openLabel}
-                <ExternalLink className="h-3 w-3" />
-              </a>
+            {activity.externalSource.hasDeadlineConflict && (
+              <div className="rounded-[var(--radius-sm)] border border-[var(--warning)]/45 bg-[var(--warning-soft)] px-3 py-2 text-[11px] text-[var(--ink-strong)]">
+                Deadline moved earlier ({activity.externalSource.previousDeadline?.slice(0, 10) ?? 'earlier'} → {activity.deadline?.slice(0, 10)}). At least one linked study session ends after the new due date.
+              </div>
+            )}
+            {activity.externalSource.removedAt && (
+              <div className="rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-2 text-[11px] text-[var(--ink)]">
+                This item is no longer present in the external feed. Your local notes and sessions were preserved.
+              </div>
             )}
           </div>
         )}

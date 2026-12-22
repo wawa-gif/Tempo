@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils';
 const VIEW_TABS: { id: CalendarViewMode; label: string }[] = [
   { id: 'day', label: 'Day' },
   { id: 'week', label: 'Week' },
+  { id: 'timeline', label: 'Timeline' },
   { id: 'month', label: 'Month' },
   { id: 'year', label: 'Year' },
   { id: 'agenda', label: 'Agenda' },
@@ -51,7 +52,12 @@ export function CalendarToolbar() {
   const stepDate = (dir: -1 | 1) => {
     let next = currentDate;
     if (calendarView === 'day') next = dir > 0 ? addDays(currentDate, 1) : subDays(currentDate, 1);
-    else if (calendarView === 'week' || calendarView === 'availability' || calendarView === 'workload')
+    else if (
+      calendarView === 'week' ||
+      calendarView === 'timeline' ||
+      calendarView === 'availability' ||
+      calendarView === 'workload'
+    )
       next = dir > 0 ? addWeeks(currentDate, 1) : subWeeks(currentDate, 1);
     else if (calendarView === 'month' || calendarView === 'agenda')
       next = dir > 0 ? addMonths(currentDate, 1) : subMonths(currentDate, 1);
@@ -167,7 +173,7 @@ export function CalendarToolbar() {
                   active
                     ? 'bg-[var(--surface)] text-[var(--ink-strong)] shadow-[var(--shadow-xs)] border border-[var(--border)]'
                     : 'border border-transparent text-[var(--muted)] hover:text-[var(--ink-strong)]',
-                  (tab.id === 'availability' || tab.id === 'workload') &&
+                  (tab.id === 'availability' || tab.id === 'workload' || tab.id === 'timeline') &&
                     !active &&
                     'text-[var(--accent-strong)]',
                 )}

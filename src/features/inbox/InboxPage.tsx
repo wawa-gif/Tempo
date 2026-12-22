@@ -6,7 +6,10 @@ import {
   CheckCircle2,
   Circle,
   Clock,
+  Copy,
   Inbox,
+  MoreHorizontal,
+  Play,
   Plus,
   Trash2,
   Zap,
@@ -16,16 +19,26 @@ import {
   archiveActivity,
   createActivity,
   deleteActivityPermanently,
+  duplicateActivity,
+  restoreActivitySnapshot,
   toggleActivityComplete,
   updateActivity,
 } from '@/services/activities/activityService';
 import { useUiStore } from '@/stores/uiStore';
 import { useUndoStore } from '@/stores/undoStore';
+import { useFocusStore } from '@/stores/focusStore';
 import { cn, formatDuration } from '@/lib/utils';
 import type { EnergyLevel } from '@/types/domain';
 import { Button } from '@/components/ui/button';
 import { Input, SelectNative } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { EmptyState, SchedulingBadge, SpacePill } from '@/components/shared/SharedComponents';
 
 export function InboxPage() {
@@ -33,6 +46,7 @@ export function InboxPage() {
   const activeSpaceIds = useUiStore((s) => s.activeSpaceIds);
   const openInspector = useUiStore((s) => s.openInspector);
   const openFindTime = useUiStore((s) => s.openFindTime);
+  const startFocus = useFocusStore((s) => s.start);
   const pushToast = useUndoStore((s) => s.pushToast);
 
   const [quickTitle, setQuickTitle] = useState('');
@@ -305,6 +319,86 @@ export function InboxPage() {
                       Schedule
                     </Button>
                   )}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`More actions for ${act.title}`}
+                        className="rounded-[var(--radius-xs)] p-1.5 text-[var(--muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-strong)] cursor-pointer"
+                      >
+                        <MoreHorizontal className="h-4 w-4" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => openFindTime(act.id)}>
+                        <CalendarPlus className="h-3.5 w-3.5" />
+                        Find time & schedule
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => startFocus(act.id, act.title)}>
+                        <Play className="h-3.5 w-3.5" />
+                        Start focus
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => void toggleActivityComplete(act.id)}>
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {done ? 'Reopen activity' : 'Mark complete'}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onSelect={async () => {
+                          const copy = await duplicateActivity(act.id);
+                          if (copy) {
+                            pushToast({
+                              message: `Duplicated "${copy.title}"`,
+                              tone: 'success',
+                              undo: async () => {
+                                await deleteActivityPermanently(copy.id);
+                              },
+                            });
+                          }
+                        }}
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        Duplicate
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        onSelect={async () => {
+                          const prev = await archiveActivity(act.id);
+                          if (prev) {
+                            pushToast({
+                              message: `Archived "${prev.title}"`,
+                              undo: async () => {
+                                await restoreActivitySnapshot(prev);
+                              },
+                            });
+                          }
+                        }}
+                      >
+                        <Archive className="h-3.5 w-3.5" />
+                        Archive
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className="text-[var(--danger)] focus:text-[var(--danger)]"
+                        onSelect={async () => {
+                          const snap = await deleteActivityPermanently(act.id);
+                          if (snap.activity) {
+                            pushToast({
+                              message: `Deleted "${snap.activity.title}"`,
+                              undo: async () => {
+                                await restoreActivitySnapshot(
+                                  snap.activity!,
+                                  snap.sessions,
+                                  snap.rule,
+                                );
+                              },
+                            });
+                          }
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete permanently
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
               </div>
             );

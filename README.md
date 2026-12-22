@@ -10,16 +10,18 @@ Instead of forcing academic schedules, software projects, routines, and personal
 
 ## Key Capabilities
 
-- **Today Dashboard** — Personalized overview, Up Next countdown, up to 3 linked Daily Priorities, adaptive chronological timeline with explicit free-time slots, upcoming deadlines, active projects, and an optional evening reflection.
-- **Universal Quick Capture (`Ctrl+K` / `Cmd+K`)** — Local natural-language capture powered by `chrono-node` plus deterministic duration, deadline, tentative, and recurrence parsing. Zero paid AI APIs required.
-- **Calendar System (7 views)** — Day, Week, Month, Year, Agenda, **Availability Mode** (highlights open time using interval unions), and **Workload Mode** (committed vs estimated vs free capacity), plus **Find Time** search, adaptive sleeping-hours collapse, drag-and-drop rescheduling, and duration resizing.
+- **Today Dashboard 2.0 (`Now / Next / Later`)** — Decision-focused daily workspace with live active block or open window until next commitment, `Needs Your Attention` (top 4 prioritized alerts), `What Can I Do Right Now?` (deterministic energy & duration recommendations), `Adaptive Daily Timeline` with free-slot actions (`What fits?`, `Protect`, `Plan`), optional `I’m done for today` closure/carry-forward, and `Customize Today` section visibility/reordering.
+- **Plan My Week Workspace** — Split-pane planning view (`Today`, `This week`, `Next week`, `Custom`) pairing unscheduled Inbox/Project tasks & deadlines beside daily open windows, with a non-double-counting **Workload Capacity Ledger**, drag-and-drop + keyboard scheduling, and inline split-plan previews.
+- **Universal Quick Capture 2.0 (`Ctrl+K` / `Cmd+K`)** — Local natural-language capture powered by `chrono-node` plus deterministic duration, time-window (`between X and Y`), deadline, tentative, uncertainty warnings, and recurrence parsing, recent spaces/projects/durations quick picks, and reusable templates. Zero paid AI APIs required.
+- **Calendar System (8 views)** — Day, Week, **Horizontal Timeline**, Month (**Events | Capacity** mode with accessible `Open / Light / Moderate / Busy` labels), Year, Agenda, **Availability Mode** (interval unions), and **Workload Mode**, plus **Find Time** (single-block or multi-day split scheduling with constraint explanations), adaptive sleeping-hours collapse, drag-and-drop rescheduling, and duration resizing.
+- **Academic Hub & Assignment Prep** — Academic terms (active/archive preserving history), course cards matched by course code, remaining coursework vs. 14-day study capacity (completion ≠ grades), and editable **Assignment Prep** templates that split work before deadlines into linked study sessions.
 - **Unified Activity & Linked Sessions** — One `Activity` can have zero (Inbox), one, or multiple `ScheduledSession` records. Renaming, completing, or editing stays synced everywhere.
 - **Flexible Scheduling Types** — Fixed (locked, confirmation before moving), Flexible (dashed, movable), Time Window, Deadline (flag marker, never blocks arbitrary hours), Frequency-based, Tentative (optional availability blocking), and Unscheduled.
 - **Life Spaces & Projects** — Hierarchical Life Spaces & Categories, integrated Projects with Overview, Task List, Kanban Board (`dnd-kit`), Timeline, Milestones, and non-intrusive deadline conflict detection.
 - **Routines & Recurrence** — Calendar `rrule` recurrence (with *this occurrence*, *this and future*, or *all* edit scopes via exceptions) and calm frequency-based routines with no guilt-based streaks.
 - **Insights & Focus** — Time distribution across spaces, weekly time budgets, weekly review, neutral calendar heatmap, energy-aware task finder, and an integrated Focus Timer that records actual time separately from estimates.
-- **External Connections (Gmail, Canvas & Other Apps)** — Sync deadlines from **Canvas LMS** (Calendar Feed `.ics` or API token), **Gmail** (read-only Google OAuth 2.0), **Google Calendar**, **Outlook**, **Gradescope**, **Blackboard/Moodle**, **Apple Calendar**, or any `.ics` feed—plus an instant Email/Syllabus/`.eml`/`.ics` scanner with deduplication, review queue, and clickable source links.
-- **Local-First PWA** — Persists to IndexedDB via Dexie.js (v2 schema), works offline once cached, supports JSON backup/restore (with API tokens omitted for safety) and RFC 5545 `.ics` import/export.
+- **External Connections (Gmail, Canvas & Other Apps)** — Sync deadlines from **Canvas LMS** (Calendar Feed `.ics` or API token), **Gmail** (read-only Google OAuth 2.0), **Google Calendar**, **Outlook**, **Gradescope**, **Blackboard/Moodle**, **Apple Calendar**, or any `.ics` feed—with moved-deadline conflict detection, non-destructive removed-item marking, an editable/duplicate-aware Syllabus/Email/`.eml`/`.ics` scanner, and an optional hardened Cloudflare Worker proxy (`workers/tempo-proxy/`).
+- **Reminders, Optional Cloud Sync & Local-First PWA** — Deduplicated foreground reminders with quiet hours & optional active-tab browser alerts (no background push server claimed), optional Supabase cloud sync architecture (`supabase/schema.sql`, local-only default), Dexie.js **v3** schema, offline support, route-level code splitting, JSON backup/restore (credentials stripped), and RFC 5545 `.ics` import/export.
 
 ## Tech Stack
 
@@ -75,3 +77,9 @@ Optional future cloud sync can be attached via the `SyncProvider` interface in `
 - [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md) — Color tokens, themes, typography, scheduling visual language, and motion principles
 - [ROADMAP.md](./ROADMAP.md) — Phased implementation progress
 - [TASKS.md](./TASKS.md) — Detailed engineering task checklist
+- [CHANGELOG.md](./CHANGELOG.md) — Tempo 2.0 changes and bug fixes
+- [AUDIT.md](./AUDIT.md) — Tempo 2.0 repository audit findings
+- [SYNC_SETUP.md](./SYNC_SETUP.md) — Optional Supabase cloud sync & RLS setup
+- [INTEGRATIONS_SETUP.md](./INTEGRATIONS_SETUP.md) — Hardened Cloudflare Worker proxy & integration notes
+- [MIGRATION_GUIDE.md](./MIGRATION_GUIDE.md) — Non-destructive Dexie v2 → v3 upgrade notes
+- [TESTING.md](./TESTING.md) — Verification matrix & local vs. external testing scope

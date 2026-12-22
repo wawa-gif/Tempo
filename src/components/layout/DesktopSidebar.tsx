@@ -3,7 +3,10 @@ import {
   ChevronLeft,
   ChevronRight,
   FolderKanban,
+  GraduationCap,
+  HelpCircle,
   Inbox,
+  LayoutGrid,
   LineChart,
   Plug,
   Plus,
@@ -20,26 +23,38 @@ import type { NavSection } from '@/types/domain';
 import { LifeSpaceSidebarSection } from '@/features/life-spaces/LifeSpaceSidebarSection';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
-export const PRIMARY_NAV_ITEMS: {
+export interface NavItemDef {
   id: NavSection;
   label: string;
   shortcut: string;
+  group: 'plan' | 'organize' | 'space';
   icon: React.ComponentType<{ className?: string }>;
-}[] = [
-  { id: 'today', label: 'Today', shortcut: 'G T', icon: Sun },
-  { id: 'calendar', label: 'Calendar', shortcut: 'G C', icon: CalendarDays },
-  { id: 'inbox', label: 'Inbox', shortcut: 'G I', icon: Inbox },
-  { id: 'projects', label: 'Projects', shortcut: 'G P', icon: FolderKanban },
-  { id: 'routines', label: 'Routines', shortcut: 'G R', icon: Repeat },
-  { id: 'insights', label: 'Insights', shortcut: 'G N', icon: LineChart },
-  { id: 'connections', label: 'Connections', shortcut: 'G X', icon: Plug },
-  { id: 'settings', label: 'Settings', shortcut: 'G S', icon: Settings },
+}
+
+export const PRIMARY_NAV_ITEMS: NavItemDef[] = [
+  { id: 'today', label: 'Today', shortcut: 'G T', group: 'plan', icon: Sun },
+  { id: 'plan', label: 'Plan Week', shortcut: 'G W', group: 'plan', icon: LayoutGrid },
+  { id: 'calendar', label: 'Calendar', shortcut: 'G C', group: 'plan', icon: CalendarDays },
+  { id: 'inbox', label: 'Inbox', shortcut: 'G I', group: 'plan', icon: Inbox },
+  { id: 'projects', label: 'Projects', shortcut: 'G P', group: 'organize', icon: FolderKanban },
+  { id: 'academic', label: 'Academic', shortcut: 'G A', group: 'organize', icon: GraduationCap },
+  { id: 'routines', label: 'Routines', shortcut: 'G R', group: 'organize', icon: Repeat },
+  { id: 'insights', label: 'Insights', shortcut: 'G N', group: 'space', icon: LineChart },
+  { id: 'connections', label: 'Connections', shortcut: 'G X', group: 'space', icon: Plug },
+  { id: 'settings', label: 'Settings', shortcut: 'G S', group: 'space', icon: Settings },
+];
+
+const NAV_GROUPS: { id: NavItemDef['group']; label: string }[] = [
+  { id: 'plan', label: 'Plan' },
+  { id: 'organize', label: 'Organize' },
+  { id: 'space', label: 'Space' },
 ];
 
 export function DesktopSidebar() {
   const activeNav = useUiStore((s) => s.activeNav);
   const setActiveNav = useUiStore((s) => s.setActiveNav);
   const openQuickCapture = useUiStore((s) => s.openQuickCapture);
+  const openTutorial = useUiStore((s) => s.openTutorial);
   const preferences = usePreferences();
   const activities = useActivities();
   const incomingDeadlines = useIncomingDeadlines();
@@ -145,90 +160,130 @@ export function DesktopSidebar() {
       </div>
 
       {/* Main Nav */}
-      <nav className="flex-1 overflow-y-auto tempo-scroll px-2.5 py-2 space-y-0.5">
-        {PRIMARY_NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const isActive = activeNav === item.id;
-          const navBtn = (
-            <button
-              key={item.id}
-              onClick={() => setActiveNav(item.id)}
-              aria-current={isActive ? 'page' : undefined}
-              className={cn(
-                'relative flex w-full items-center gap-2.5 rounded-[var(--radius-sm)] px-2.5 py-2 text-sm font-medium transition-colors cursor-pointer group',
-                collapsed && 'justify-center px-0',
-                isActive
-                  ? 'text-[var(--ink-strong)]'
-                  : 'text-[var(--muted)] hover:bg-[color-mix(in_srgb,var(--surface)_45%,transparent)] hover:text-[var(--ink-strong)]',
-              )}
-            >
-              {isActive && (
-                <motion.span
-                  layoutId="tempo-active-nav"
-                  transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                  className="absolute inset-0 rounded-[var(--radius-sm)] bg-[var(--surface)] shadow-[var(--shadow-xs)] border border-[var(--border)]"
-                />
-              )}
-              {isActive && !collapsed && (
-                <motion.span
-                  layoutId="tempo-active-tick"
-                  transition={{ type: 'spring', stiffness: 500, damping: 38 }}
-                  className="absolute left-0 top-2 bottom-2 w-[3.5px] rounded-r-full"
-                  style={{ backgroundColor: 'var(--accent)' }}
-                />
-              )}
-              <Icon
-                className={cn(
-                  'relative z-10 h-[17px] w-[17px] shrink-0 transition-transform',
-                  isActive ? 'text-[var(--accent-strong)]' : 'group-hover:scale-105',
-                )}
-              />
+      <nav className="flex-1 overflow-y-auto tempo-scroll px-2.5 py-2 space-y-3">
+        {NAV_GROUPS.map((group) => {
+          const items = PRIMARY_NAV_ITEMS.filter((it) => it.group === group.id);
+          return (
+            <div key={group.id} className="space-y-0.5">
               {!collapsed && (
-                <span className="relative z-10 flex-1 text-left truncate">{item.label}</span>
+                <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]/80">
+                  {group.label}
+                </p>
               )}
-              {!collapsed && item.id === 'inbox' && inboxCount > 0 && (
-                <span className="relative z-10 tabular-nums rounded-full bg-[var(--accent-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-strong)] leading-none">
-                  {inboxCount}
-                </span>
-              )}
-              {!collapsed && item.id === 'connections' && pendingCount > 0 && (
-                <span className="relative z-10 tabular-nums rounded-full bg-[var(--warning-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--warning)] leading-none">
-                  {pendingCount}
-                </span>
-              )}
-            </button>
-          );
+              {items.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeNav === item.id;
+                const navBtn = (
+                  <button
+                    key={item.id}
+                    onClick={() => setActiveNav(item.id)}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={cn(
+                      'relative flex w-full items-center gap-2.5 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm font-medium transition-colors cursor-pointer group',
+                      collapsed && 'justify-center px-0 py-2',
+                      isActive
+                        ? 'text-[var(--ink-strong)]'
+                        : 'text-[var(--muted)] hover:bg-[color-mix(in_srgb,var(--surface)_45%,transparent)] hover:text-[var(--ink-strong)]',
+                    )}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="tempo-active-nav"
+                        transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                        className="absolute inset-0 rounded-[var(--radius-sm)] bg-[var(--surface)] shadow-[var(--shadow-xs)] border border-[var(--border)]"
+                      />
+                    )}
+                    {isActive && !collapsed && (
+                      <motion.span
+                        layoutId="tempo-active-tick"
+                        transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+                        className="absolute left-0 top-1.5 bottom-1.5 w-[3.5px] rounded-r-full"
+                        style={{ backgroundColor: 'var(--accent)' }}
+                      />
+                    )}
+                    <Icon
+                      className={cn(
+                        'relative z-10 h-[17px] w-[17px] shrink-0 transition-transform',
+                        isActive ? 'text-[var(--accent-strong)]' : 'group-hover:scale-105',
+                      )}
+                    />
+                    {!collapsed && (
+                      <span className="relative z-10 flex-1 text-left truncate">{item.label}</span>
+                    )}
+                    {!collapsed && item.id === 'inbox' && inboxCount > 0 && (
+                      <span className="relative z-10 tabular-nums rounded-full bg-[var(--accent-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-strong)] leading-none">
+                        {inboxCount}
+                      </span>
+                    )}
+                    {!collapsed && item.id === 'connections' && pendingCount > 0 && (
+                      <span className="relative z-10 tabular-nums rounded-full bg-[var(--warning-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--warning)] leading-none">
+                        {pendingCount}
+                      </span>
+                    )}
+                  </button>
+                );
 
-          return collapsed ? (
-            <Tooltip key={item.id}>
-              <TooltipTrigger asChild>{navBtn}</TooltipTrigger>
-              <TooltipContent side="right">
-                {item.label} ({item.shortcut})
-              </TooltipContent>
-            </Tooltip>
-          ) : (
-            navBtn
+                return collapsed ? (
+                  <Tooltip key={item.id}>
+                    <TooltipTrigger asChild>{navBtn}</TooltipTrigger>
+                    <TooltipContent side="right">
+                      {item.label} ({item.shortcut})
+                    </TooltipContent>
+                  </Tooltip>
+                ) : (
+                  navBtn
+                );
+              })}
+            </div>
           );
         })}
 
         {/* Life Spaces Section */}
-        <div className="pt-4 mt-4 border-t border-[var(--border)]">
+        <div className="pt-3 border-t border-[var(--border)]">
           <LifeSpaceSidebarSection collapsed={collapsed} />
         </div>
       </nav>
 
-      {/* Expand toggle when collapsed */}
-      {collapsed && (
-        <div className="border-t border-[var(--border)] p-2 flex justify-center">
+      {/* Persistent Guide & Tour footer + Expand toggle when collapsed */}
+      <div className="border-t border-[var(--border)] p-2 flex flex-col gap-1">
+        {collapsed ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                onClick={() => openTutorial('tour', 0)}
+                aria-label="Guide and tour"
+                className="mx-auto rounded-[var(--radius-xs)] p-2 text-[var(--muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--ink-strong)] transition-colors cursor-pointer"
+              >
+                <HelpCircle className="h-4 w-4" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right">Guide & Tour (?)</TooltipContent>
+          </Tooltip>
+        ) : (
+          <button
+            onClick={() => openTutorial('tour', 0)}
+            className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-xs font-medium text-[var(--muted)] hover:bg-[color-mix(in_srgb,var(--surface)_50%,transparent)] hover:text-[var(--ink-strong)] transition-colors cursor-pointer"
+          >
+            <span className="flex items-center gap-2">
+              <HelpCircle className="h-4 w-4 shrink-0" />
+              Guide & Tour
+            </span>
+            <kbd className="rounded border border-[var(--border-strong)] bg-[var(--surface)]/60 px-1.5 py-0.5 font-mono text-[10px]">
+              ?
+            </kbd>
+          </button>
+        )}
+
+        {collapsed && (
           <button
             onClick={toggleCollapsed}
             aria-label="Expand sidebar"
-            className="rounded-[var(--radius-xs)] p-2 text-[var(--muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--ink-strong)] transition-colors cursor-pointer"
+            className="mx-auto rounded-[var(--radius-xs)] p-2 text-[var(--muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--ink-strong)] transition-colors cursor-pointer"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
-        </div>
-      )}
+        )}
+      </div>
     </aside>
   );
 }

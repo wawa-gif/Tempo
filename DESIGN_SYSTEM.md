@@ -62,4 +62,13 @@ Every scheduling type is recognizable at a glance without reading metadata:
   - Sidebar active indicator uses spring `layoutId`.
   - Right inspector slides smoothly on desktop; becomes a touch-friendly bottom sheet on mobile.
   - All animations respect both the OS `prefers-reduced-motion` media query and the in-app Reduced Motion setting.
-- **Accessibility**: Semantic HTML landmarks, keyboard focus rings (`2px solid var(--accent)`), ARIA roles on dialogs/tabs/switches, high-contrast muted text tokens, and `Esc` / `Ctrl+K` / `G + key` keyboard navigation.
+- **Accessibility**: Semantic HTML landmarks, keyboard focus rings (`2px solid var(--accent)`), ARIA roles on dialogs/tabs/switches, high-contrast muted text tokens, accessible text + color workload badges (`Open`, `Light`, `Moderate`, `Busy`) in Capacity Month view, keyboard-accessible scheduling alternatives to drag-and-drop in Plan My Week, and `Esc` / `Ctrl+K` / `G + key` keyboard navigation (`G W` Plan Week, `G A` Academic Hub).
+
+## 6. Tempo 2.0 Navigation Grouping
+
+Desktop sidebar items are grouped into 3 restrained sections above Life Spaces:
+- **Plan**: `Today` (`G T`), `Plan Week` (`G W`), `Calendar` (`G C`), `Inbox` (`G I`)
+- **Organize**: `Projects` (`G P`), `Academic` (`G A`), `Routines` (`G R`)
+- **Space**: `Insights` (`G N`), `Connections` (`G X`), `Settings` (`G S`)
+
+Mobile keeps a 5-slot bottom bar (`Today`, `Calendar`, `Inbox`, `Projects`, `More`) plus floating Quick Capture FAB, exposing `Plan Week`, `Academic Hub`, `Routines`, `Insights`, `Connections`, `Settings`, `Guide & Tour`, and Life Space filters in the `More` bottom sheet.

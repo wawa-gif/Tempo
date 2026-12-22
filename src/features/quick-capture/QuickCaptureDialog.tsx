@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  BookmarkPlus,
   Calendar,
   Clock,
   Flag,
@@ -18,7 +20,13 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input, SelectNative } from '@/components/ui/input';
-import { useLifeSpaces, usePreferences, useProjects } from '@/hooks/useLiveData';
+import {
+  useActivityTemplates,
+  useLifeSpaces,
+  usePreferences,
+  useProjects,
+} from '@/hooks/useLiveData';
+import { db } from '@/services/database/db';
 import { useUiStore } from '@/stores/uiStore';
 import { useUndoStore } from '@/stores/undoStore';
 import { parseQuickCapture } from '@/services/parsing/quickCaptureParser';
@@ -28,8 +36,15 @@ import {
   createScheduledSession,
   deleteActivityPermanently,
 } from '@/services/activities/activityService';
-import { formatClockTime, formatDuration, fromDateKey, setTimeOnDate, toDateKey } from '@/lib/utils';
-import type { SchedulingType } from '@/types/domain';
+import {
+  createId,
+  formatClockTime,
+  formatDuration,
+  fromDateKey,
+  setTimeOnDate,
+  toDateKey,
+} from '@/lib/utils';
+import type { ActivityTemplate, SchedulingType } from '@/types/domain';
 import { SchedulingBadge } from '@/components/shared/SharedComponents';
 
 const EXAMPLES = [
@@ -47,7 +62,36 @@ export function QuickCaptureDialog() {
   const spaces = useLifeSpaces();
   const projects = useProjects();
   const preferences = usePreferences();
+  const allTemplates = useActivityTemplates();
   const pushToast = useUndoStore((s) => s.pushToast);
+
+  const quickTemplates = useMemo(
+    () => allTemplates.filter((t) => t.kind === 'quick_capture'),
+    [allTemplates],
+  );
+  const recentSpaces = useMemo(() => {
+    const ids = preferences.recentSpaceIds ?? [];
+    const ordered = ids
+      .map((id) => spaces.find((s) => s.id === id))
+      .filter((s): s is NonNullable<typeof s> => Boolean(s));
+    return ordered.length > 0 ? ordered.slice(0, 4) : spaces.slice(0, 4);
+  }, [preferences.recentSpaceIds, spaces]);
+  const recentProjects = useMemo(() => {
+    const ids = preferences.recentProjectIds ?? [];
+    const ordered = ids
+      .map((id) => projects.find((p) => p.id === id && p.status !== 'archived'))
+      .filter((p): p is NonNullable<typeof p> => Boolean(p));
+    return ordered.length > 0
+      ? ordered.slice(0, 3)
+      : projects.filter((p) => p.status !== 'archived').slice(0, 3);
+  }, [preferences.recentProjectIds, projects]);
+  const recentDurations = useMemo(
+    () =>
+      preferences.recentDurations && preferences.recentDurations.length > 0
+        ? preferences.recentDurations.slice(0, 5)
+        : [30, 60, 90, 120],
+    [preferences.recentDurations],
+  );
 
   const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
@@ -86,12 +130,73 @@ export function QuickCaptureDialog() {
     overrideTime ||
     (parsed.startTime ? format(parsed.startTime, 'HH:mm') : '');
 
+  const recordRecentSelection = async (
+    spaceId?: string,
+    projectId?: string,
+    duration?: number,
+  ) => {
+    const pushFront = <T,>(arr: T[] | undefined, value: T | undefined, max: number): T[] => {
+      const base = arr ?? [];
+      if (value === undefined) return base;
+      return [value, ...base.filter((x) => x !== value)].slice(0, max);
+    };
+    const nextSpaces = pushFront(preferences.recentSpaceIds, spaceId, 5);
+    const nextProjects = pushFront(preferences.recentProjectIds, projectId, 5);
+    const nextDurations = pushFront(preferences.recentDurations, duration, 6);
+    if (
+      spaceId ||
+      projectId ||
+      duration
+    ) {
+      await db.userPreferences.update('default', {
+        recentSpaceIds: nextSpaces,
+        recentProjectIds: nextProjects,
+        recentDurations: nextDurations,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+  };
+
+  const handleSaveTemplate = async () => {
+    const title = (parsed.title || text).trim();
+    if (!title) return;
+    const now = new Date().toISOString();
+    const tpl: ActivityTemplate = {
+      id: createId('tpl'),
+      name: title.slice(0, 40),
+      kind: 'quick_capture',
+      defaultTitle: title,
+      type: parsed.type,
+      schedulingType: effectiveSchedulingType,
+      estimatedDuration: effectiveDuration ?? 60,
+      spaceId: overrideSpaceId || undefined,
+      createdAt: now,
+    };
+    await db.activityTemplates.put(tpl);
+    pushToast({
+      message: `Saved template "${tpl.name}"`,
+      tone: 'success',
+      undo: async () => {
+        await db.activityTemplates.delete(tpl.id);
+      },
+    });
+  };
+
+  const applyTemplate = (tpl: ActivityTemplate) => {
+    setText(tpl.defaultTitle || tpl.name);
+    if (tpl.spaceId) setOverrideSpaceId(tpl.spaceId);
+    if (tpl.estimatedDuration) setOverrideDuration(String(tpl.estimatedDuration));
+    if (tpl.schedulingType) setOverrideType(tpl.schedulingType);
+    inputRef.current?.focus();
+  };
+
   const handleSave = async () => {
     const title = parsed.title || text.trim();
     if (!title) return;
 
     const spaceId = overrideSpaceId || undefined;
     const projectId = overrideProjectId || undefined;
+    await recordRecentSelection(spaceId, projectId, effectiveDuration);
 
     // Recurrence path
     if (parsed.recurrence) {
@@ -163,13 +268,17 @@ export function QuickCaptureDialog() {
         ? effectiveSchedulingType === 'unscheduled'
           ? 'flexible'
           : effectiveSchedulingType
-        : effectiveDateStr
-          ? 'flexible'
-          : 'unscheduled',
+        : effectiveSchedulingType === 'time_window'
+          ? 'time_window'
+          : effectiveDateStr
+            ? 'flexible'
+            : 'unscheduled',
       spaceId,
       projectId,
       estimatedDuration: effectiveDuration ?? (effectiveTimeStr ? 60 : undefined),
       preferredDate: !effectiveTimeStr && effectiveDateStr ? effectiveDateStr : undefined,
+      earliestStart: parsed.earliestStart,
+      latestEnd: parsed.latestEnd,
       isAllDay: Boolean(parsed.isAllDay && !effectiveTimeStr && effectiveDateStr),
       blocksAvailability: effectiveSchedulingType !== 'tentative',
     });
@@ -266,6 +375,19 @@ export function QuickCaptureDialog() {
                 <SchedulingBadge type={effectiveSchedulingType} />
               </div>
 
+              {parsed.uncertain && (
+                <div className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-[color-mix(in_srgb,var(--warning)_45%,transparent)] bg-[var(--warning-soft)] px-2.5 py-2 text-xs text-[var(--ink-strong)]">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[var(--warning)]" />
+                  <div className="min-w-0">
+                    <p className="font-semibold">Please confirm date & time</p>
+                    <p className="text-[11px] text-[var(--ink)]">
+                      {parsed.uncertaintyReason ||
+                        'This phrase is ambiguous. Adjust below so Tempo does not guess wrong.'}
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-wrap gap-1.5 text-xs">
                 {effectiveDateStr ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[var(--surface)] border border-[var(--border)] px-2.5 py-0.5 font-medium tabular-nums">
@@ -277,6 +399,12 @@ export function QuickCaptureDialog() {
                   <span className="inline-flex items-center gap-1 rounded-full bg-[var(--surface)] border border-[var(--border)] px-2.5 py-0.5 text-[var(--muted)]">
                     <Inbox className="h-3 w-3" />
                     Will save to Inbox
+                  </span>
+                )}
+
+                {parsed.earliestStart && parsed.latestEnd && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--surface)] border border-[var(--border)] px-2.5 py-0.5 font-medium tabular-nums">
+                    Window {parsed.earliestStart}–{parsed.latestEnd}
                   </span>
                 )}
 
@@ -311,33 +439,146 @@ export function QuickCaptureDialog() {
                 )}
               </div>
 
-              <div className="pt-1 flex items-center justify-between">
+              <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
                 <button
                   onClick={() => setShowAdjust((v) => !v)}
                   className="text-xs font-medium text-[var(--accent-strong)] hover:underline cursor-pointer"
                 >
                   {showAdjust ? 'Hide adjustments' : 'Adjust date, time, space or type'}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSaveTemplate()}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--muted)] hover:text-[var(--ink-strong)] cursor-pointer"
+                >
+                  <BookmarkPlus className="h-3 w-3" />
+                  Save as template
+                </button>
               </div>
             </div>
           ) : (
-            <div className="space-y-1.5">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-                Try an example
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {EXAMPLES.map((ex) => (
-                  <button
-                    key={ex}
-                    onClick={() => setText(ex)}
-                    className="rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-1 text-xs text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--ink-strong)] transition-colors cursor-pointer"
-                  >
-                    {ex}
-                  </button>
-                ))}
+            <div className="space-y-3">
+              {quickTemplates.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                    Templates
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {quickTemplates.map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => applyTemplate(tpl)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent-strong)] hover:brightness-95 transition-all cursor-pointer"
+                      >
+                        <BookmarkPlus className="h-3 w-3" />
+                        {tpl.name}
+                        {tpl.estimatedDuration && (
+                          <span className="opacity-75 tabular-nums">
+                            {formatDuration(tpl.estimatedDuration)}
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                  Try an example
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {EXAMPLES.map((ex) => (
+                    <button
+                      key={ex}
+                      onClick={() => setText(ex)}
+                      className="rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-1 text-xs text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--ink-strong)] transition-colors cursor-pointer"
+                    >
+                      {ex}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           )}
+
+          {/* Quick-pick recent Life Spaces, Projects & Durations */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px]">
+            {recentSpaces.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-[var(--muted)] font-medium mr-0.5">Space:</span>
+                {recentSpaces.map((sp) => {
+                  const selected = overrideSpaceId === sp.id;
+                  return (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      onClick={() => setOverrideSpaceId(selected ? '' : sp.id)}
+                      className={
+                        selected
+                          ? 'inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold text-white cursor-pointer'
+                          : 'inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2 py-0.5 text-[var(--ink)] hover:border-[var(--border-strong)] cursor-pointer'
+                      }
+                      style={selected ? { backgroundColor: sp.color } : undefined}
+                    >
+                      <span
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{ backgroundColor: selected ? '#fff' : sp.color }}
+                      />
+                      {sp.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {recentDurations.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-[var(--muted)] font-medium mr-0.5">Length:</span>
+                {recentDurations.map((mins) => {
+                  const selected = effectiveDuration === mins && overrideDuration === String(mins);
+                  return (
+                    <button
+                      key={mins}
+                      type="button"
+                      onClick={() => setOverrideDuration(selected ? '' : String(mins))}
+                      className={
+                        selected
+                          ? 'rounded-full bg-[var(--accent)] px-2 py-0.5 font-semibold text-[var(--accent-ink)] tabular-nums cursor-pointer'
+                          : 'rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2 py-0.5 text-[var(--ink)] tabular-nums hover:border-[var(--border-strong)] cursor-pointer'
+                      }
+                    >
+                      {formatDuration(mins)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {recentProjects.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-[var(--muted)] font-medium mr-0.5">Project:</span>
+                {recentProjects.map((proj) => {
+                  const selected = overrideProjectId === proj.id;
+                  return (
+                    <button
+                      key={proj.id}
+                      type="button"
+                      onClick={() => setOverrideProjectId(selected ? '' : proj.id)}
+                      className={
+                        selected
+                          ? 'inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] border border-[var(--accent)] px-2 py-0.5 font-semibold text-[var(--accent-strong)] cursor-pointer'
+                          : 'inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2 py-0.5 text-[var(--ink)] hover:border-[var(--border-strong)] cursor-pointer'
+                      }
+                    >
+                      {proj.title}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
           {/* Optional inline adjustments */}
           {showAdjust && (
@@ -381,6 +622,7 @@ export function QuickCaptureDialog() {
                 >
                   <option value="flexible">Flexible</option>
                   <option value="fixed">Fixed</option>
+                  <option value="time_window">Time Window</option>
                   <option value="deadline">Deadline</option>
                   <option value="tentative">Tentative</option>
                   <option value="unscheduled">Unscheduled</option>

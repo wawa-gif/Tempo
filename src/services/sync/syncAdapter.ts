@@ -37,3 +37,5 @@ export class LocalOnlySyncProvider implements SyncProvider {
 }
 
 export const defaultSyncProvider: SyncProvider = new LocalOnlySyncProvider();
+export { SupabaseSyncProvider, type SupabaseSyncConfig } from './supabaseSyncProvider';
+

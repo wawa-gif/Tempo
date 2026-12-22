@@ -1,16 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import { addDays, format } from 'date-fns';
-import { CalendarCheck, Clock, Search, Sparkles, X } from 'lucide-react';
+import { AlertCircle, CalendarCheck, Clock, Layers, Search, Sparkles, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useUiStore } from '@/stores/uiStore';
 import { useUndoStore } from '@/stores/undoStore';
 import { useTempoSnapshot } from '@/hooks/useLiveData';
 import { materializeCalendarBlocks } from '@/services/recurrence/recurrenceService';
-import { findAvailableTimeSlots } from '@/services/scheduling/availabilityService';
-import { createScheduledSession } from '@/services/activities/activityService';
+import {
+  findAvailableTimeSlots,
+  findSplitSchedulePlan,
+  type TimeOfDayPreference,
+} from '@/services/scheduling/availabilityService';
+import {
+  createScheduledSession,
+  deleteScheduledSession,
+} from '@/services/activities/activityService';
 import { formatClockTime, formatDuration, fromDateKey, toDateKey } from '@/lib/utils';
 import { Input, SelectNative } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import { Button } from '@/components/ui/button';
 
 const DAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -31,6 +39,11 @@ export function FindTimeDrawer() {
   const [latestTime, setLatestTime] = useState(preferences.planningHours.end);
   const [preferredDays, setPreferredDays] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
   const [includeBuffer, setIncludeBuffer] = useState(true);
+  const [searchMode, setSearchMode] = useState<'contiguous' | 'split'>('contiguous');
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDayPreference>('any');
+  const [minSessionMinutes, setMinSessionMinutes] = useState(30);
+  const [maxSessionMinutes, setMaxSessionMinutes] = useState(120);
+  const [breakMinutes, setBreakMinutes] = useState(15);
 
   useEffect(() => {
     if (open) {
@@ -48,13 +61,13 @@ export function FindTimeDrawer() {
     }
   }, [open, preselectedActivityId, activities, preferences.planningHours]);
 
-  const results = useMemo(() => {
+  const computedBlocks = useMemo(() => {
     if (!open) return [];
     const sDate = fromDateKey(startDate);
     const eDate = fromDateKey(endDate);
     if (eDate.getTime() < sDate.getTime()) return [];
 
-    const blocks = materializeCalendarBlocks({
+    return materializeCalendarBlocks({
       activities,
       sessions,
       rules: recurrenceRules,
@@ -62,6 +75,13 @@ export function FindTimeDrawer() {
       rangeStart: sDate,
       rangeEnd: addDays(eDate, 1),
     });
+  }, [open, startDate, endDate, activities, sessions, recurrenceRules, spaces]);
+
+  const results = useMemo(() => {
+    if (!open) return [];
+    const sDate = fromDateKey(startDate);
+    const eDate = fromDateKey(endDate);
+    if (eDate.getTime() < sDate.getTime()) return [];
 
     return findAvailableTimeSlots(
       {
@@ -70,12 +90,13 @@ export function FindTimeDrawer() {
         endDate: eDate,
         earliestTime,
         latestTime,
+        preferredTimeOfDay: timeOfDay,
         preferredDays,
         includeBuffer,
         maxResults: 12,
         respectPastTime: true,
       },
-      blocks,
+      computedBlocks,
       preferences,
     );
   }, [
@@ -85,12 +106,53 @@ export function FindTimeDrawer() {
     durationMinutes,
     earliestTime,
     latestTime,
+    timeOfDay,
     preferredDays,
     includeBuffer,
-    activities,
-    sessions,
-    recurrenceRules,
-    spaces,
+    computedBlocks,
+    preferences,
+  ]);
+
+  const splitPlan = useMemo(() => {
+    if (!open || searchMode !== 'split') return null;
+    const sDate = fromDateKey(startDate);
+    const eDate = fromDateKey(endDate);
+    if (eDate.getTime() < sDate.getTime()) return null;
+
+    return findSplitSchedulePlan(
+      {
+        durationMinutes,
+        startDate: sDate,
+        endDate: eDate,
+        earliestTime,
+        latestTime,
+        preferredTimeOfDay: timeOfDay,
+        preferredDays,
+        minSessionMinutes,
+        maxSessionMinutes,
+        breakMinutes,
+        allowSplit: true,
+        includeBuffer,
+        respectPastTime: true,
+      },
+      computedBlocks,
+      preferences,
+    );
+  }, [
+    open,
+    searchMode,
+    startDate,
+    endDate,
+    durationMinutes,
+    earliestTime,
+    latestTime,
+    timeOfDay,
+    preferredDays,
+    minSessionMinutes,
+    maxSessionMinutes,
+    breakMinutes,
+    includeBuffer,
+    computedBlocks,
     preferences,
   ]);
 
@@ -102,7 +164,7 @@ export function FindTimeDrawer() {
 
   const handleBookSlot = async (start: Date, end: Date) => {
     if (activityId) {
-      await createScheduledSession({
+      const created = await createScheduledSession({
         activityId,
         startTime: start,
         endTime: end,
@@ -114,6 +176,9 @@ export function FindTimeDrawer() {
         message: `Scheduled "${act?.title ?? 'Activity'}"`,
         description: `${format(start, 'EEE, MMM d')} · ${formatClockTime(start, preferences.timeFormat)} – ${formatClockTime(end, preferences.timeFormat)}`,
         tone: 'success',
+        undo: async () => {
+          await deleteScheduledSession(created.id);
+        },
       });
       close();
     } else {
@@ -125,6 +190,38 @@ export function FindTimeDrawer() {
         schedulingType: 'flexible',
       });
     }
+  };
+
+  const handleBookSplitPlan = async () => {
+    if (!splitPlan || splitPlan.sessions.length === 0) return;
+    if (!activityId) {
+      const first = splitPlan.sessions[0]!;
+      await handleBookSlot(first.start, first.end);
+      return;
+    }
+    const createdIds: string[] = [];
+    for (const s of splitPlan.sessions) {
+      const created = await createScheduledSession({
+        activityId,
+        startTime: s.start,
+        endTime: s.end,
+        isFixed: false,
+        blocksAvailability: true,
+      });
+      createdIds.push(created.id);
+    }
+    const act = activities.find((a) => a.id === activityId);
+    pushToast({
+      message: `Booked ${createdIds.length} sessions for "${act?.title ?? 'Activity'}"`,
+      description: `${formatDuration(splitPlan.totalAllocatedMinutes)} total across your open windows.`,
+      tone: 'success',
+      undo: async () => {
+        for (const id of createdIds) {
+          await deleteScheduledSession(id);
+        }
+      },
+    });
+    close();
   };
 
   const schedulableActivities = activities.filter(
@@ -201,11 +298,11 @@ export function FindTimeDrawer() {
                     Duration needed
                   </span>
                   <div className="flex flex-wrap gap-1.5">
-                    {[30, 60, 90, 120, 180].map((m) => (
+                    {[30, 60, 90, 120, 180, 240, 360].map((m) => (
                       <button
                         key={m}
                         onClick={() => setDurationMinutes(m)}
-                        className={`rounded-full border px-3 py-1 text-xs font-medium tabular-nums cursor-pointer transition-colors ${
+                        className={`rounded-full border px-2.5 py-1 text-xs font-medium tabular-nums cursor-pointer transition-colors ${
                           durationMinutes === m
                             ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
                             : 'border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--ink)] hover:border-[var(--accent)]'
@@ -216,6 +313,104 @@ export function FindTimeDrawer() {
                     ))}
                   </div>
                 </label>
+
+                <div className="col-span-2 grid grid-cols-2 gap-1.5 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface-subtle)] p-1">
+                  {(
+                    [
+                      { id: 'contiguous', label: 'Single block' },
+                      { id: 'split', label: 'Split across days' },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setSearchMode(m.id)}
+                      className={`rounded-[var(--radius-xs)] px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                        searchMode === m.id
+                          ? 'bg-[var(--surface)] text-[var(--ink-strong)] shadow-[var(--shadow-xs)] border border-[var(--border)]'
+                          : 'border border-transparent text-[var(--muted)] hover:text-[var(--ink-strong)]'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+
+                <label className="space-y-1 col-span-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                    Preferred time of day
+                  </span>
+                  <div className="grid grid-cols-4 gap-1">
+                    {(
+                      [
+                        { id: 'any', label: 'Any' },
+                        { id: 'morning', label: 'Morning' },
+                        { id: 'afternoon', label: 'Afternoon' },
+                        { id: 'evening', label: 'Evening' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setTimeOfDay(opt.id)}
+                        className={`rounded-[var(--radius-xs)] border py-1 text-[11px] font-semibold cursor-pointer transition-colors ${
+                          timeOfDay === opt.id
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]'
+                            : 'border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--muted)]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </label>
+
+                {searchMode === 'split' && (
+                  <>
+                    <label className="space-y-1">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                        Min session (m)
+                      </span>
+                      <Input
+                        type="number"
+                        min={15}
+                        max={240}
+                        step={15}
+                        value={minSessionMinutes}
+                        onChange={(e) => setMinSessionMinutes(Math.max(15, Number(e.target.value) || 30))}
+                        className="h-8 text-xs tabular-nums"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                        Max session (m)
+                      </span>
+                      <Input
+                        type="number"
+                        min={30}
+                        max={360}
+                        step={15}
+                        value={maxSessionMinutes}
+                        onChange={(e) => setMaxSessionMinutes(Math.max(30, Number(e.target.value) || 120))}
+                        className="h-8 text-xs tabular-nums"
+                      />
+                    </label>
+                    <label className="space-y-1 col-span-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                        Break between extra same-day sessions (m)
+                      </span>
+                      <Input
+                        type="number"
+                        min={0}
+                        max={120}
+                        step={5}
+                        value={breakMinutes}
+                        onChange={(e) => setBreakMinutes(Math.max(0, Number(e.target.value) || 0))}
+                        className="h-8 text-xs tabular-nums"
+                      />
+                    </label>
+                  </>
+                )}
 
                 <label className="space-y-1">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
@@ -301,50 +496,127 @@ export function FindTimeDrawer() {
               </div>
 
               {/* Results */}
-              <div className="pt-2 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)] flex items-center gap-1.5">
-                    <Sparkles className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
-                    Suggested windows ({results.length})
-                  </span>
-                </div>
-
-                {results.length === 0 ? (
-                  <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--border-strong)] p-5 text-center text-xs text-[var(--muted)]">
-                    No open {formatDuration(durationMinutes)} window found in this range. Try widening the dates or disabling buffers.
+              {searchMode === 'split' && splitPlan ? (
+                <div className="pt-2 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)] flex items-center gap-1.5">
+                      <Layers className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
+                      Proposed plan ({splitPlan.sessions.length} session
+                      {splitPlan.sessions.length === 1 ? '' : 's'})
+                    </span>
+                    <span className="text-[11px] font-semibold tabular-nums text-[var(--accent-strong)]">
+                      {formatDuration(splitPlan.totalAllocatedMinutes)} / {formatDuration(durationMinutes)}
+                    </span>
                   </div>
-                ) : (
-                  <div className="space-y-2">
-                    {results.map((slot) => (
-                      <button
-                        key={slot.start.toISOString()}
-                        onClick={() => void handleBookSlot(slot.start, slot.end)}
-                        className="group flex w-full items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-left hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] transition-all cursor-pointer"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-[var(--ink-strong)] tabular-nums">
-                            {format(slot.start, 'EEE, MMM d')}
-                          </p>
-                          <p className="flex items-center gap-1.5 text-xs text-[var(--muted)] tabular-nums mt-0.5">
-                            <Clock className="h-3 w-3" />
-                            {formatClockTime(slot.start, preferences.timeFormat)} –{' '}
-                            {formatClockTime(slot.end, preferences.timeFormat)}
-                          </p>
-                          {slot.reason && (
-                            <p className="text-[11px] text-[var(--accent-strong)] mt-0.5">
-                              {slot.reason}
+
+                  <div
+                    className={`flex items-start gap-2 rounded-[var(--radius-sm)] border px-3 py-2 text-xs ${
+                      splitPlan.satisfied
+                        ? 'border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--ink-strong)]'
+                        : 'border-[var(--warning)]/45 bg-[var(--warning-soft)] text-[var(--ink-strong)]'
+                    }`}
+                  >
+                    <AlertCircle
+                      className={`h-3.5 w-3.5 shrink-0 mt-0.5 ${
+                        splitPlan.satisfied ? 'text-[var(--accent-strong)]' : 'text-[var(--warning)]'
+                      }`}
+                    />
+                    <p>{splitPlan.explanation}</p>
+                  </div>
+
+                  {splitPlan.sessions.length > 0 && (
+                    <div className="space-y-1.5">
+                      {splitPlan.sessions.map((slot, idx) => (
+                        <div
+                          key={`${slot.start.toISOString()}-${idx}`}
+                          className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[var(--ink-strong)] tabular-nums">
+                              Part {idx + 1} · {format(slot.start, 'EEE, MMM d')}
                             </p>
+                            <p className="text-[11px] text-[var(--muted)] tabular-nums">
+                              {formatClockTime(slot.start, preferences.timeFormat)} –{' '}
+                              {formatClockTime(slot.end, preferences.timeFormat)} ({formatDuration(slot.durationMinutes)})
+                            </p>
+                          </div>
+                          {slot.reason && (
+                            <span className="text-[10px] font-medium text-[var(--accent-strong)] shrink-0">
+                              {slot.reason}
+                            </span>
                           )}
                         </div>
-                        <span className="inline-flex items-center gap-1 rounded-[var(--radius-xs)] bg-[var(--surface)] border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-strong)] group-hover:bg-[var(--accent)] group-hover:border-[var(--accent)] group-hover:text-[var(--accent-ink)] transition-colors shrink-0">
-                          <CalendarCheck className="h-3.5 w-3.5" />
-                          Book
-                        </span>
-                      </button>
-                    ))}
+                      ))}
+
+                      <Button
+                        variant="primary"
+                        className="w-full mt-2"
+                        onClick={() => void handleBookSplitPlan()}
+                      >
+                        <CalendarCheck className="h-4 w-4" />
+                        {activityId
+                          ? `Book split plan (${splitPlan.sessions.length} session${splitPlan.sessions.length === 1 ? '' : 's'})`
+                          : 'Book first session'}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="pt-2 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)] flex items-center gap-1.5">
+                      <Sparkles className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
+                      Suggested windows ({results.length})
+                    </span>
                   </div>
-                )}
-              </div>
+
+                  {results.length === 0 ? (
+                    <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--border-strong)] p-5 text-center text-xs text-[var(--muted)] space-y-2">
+                      <p>
+                        No single open {formatDuration(durationMinutes)} window found in this range.
+                      </p>
+                      <Button
+                        variant="soft"
+                        size="sm"
+                        onClick={() => setSearchMode('split')}
+                      >
+                        <Layers className="h-3.5 w-3.5" />
+                        Try split scheduling
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {results.map((slot) => (
+                        <button
+                          key={slot.start.toISOString()}
+                          onClick={() => void handleBookSlot(slot.start, slot.end)}
+                          className="group flex w-full items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-left hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] transition-all cursor-pointer"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-[var(--ink-strong)] tabular-nums">
+                              {format(slot.start, 'EEE, MMM d')}
+                            </p>
+                            <p className="flex items-center gap-1.5 text-xs text-[var(--muted)] tabular-nums mt-0.5">
+                              <Clock className="h-3 w-3" />
+                              {formatClockTime(slot.start, preferences.timeFormat)} –{' '}
+                              {formatClockTime(slot.end, preferences.timeFormat)}
+                            </p>
+                            {slot.reason && (
+                              <p className="text-[11px] text-[var(--accent-strong)] mt-0.5">
+                                {slot.reason}
+                              </p>
+                            )}
+                          </div>
+                          <span className="inline-flex items-center gap-1 rounded-[var(--radius-xs)] bg-[var(--surface)] border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-strong)] group-hover:bg-[var(--accent)] group-hover:border-[var(--accent)] group-hover:text-[var(--accent-ink)] transition-colors shrink-0">
+                            <CalendarCheck className="h-3.5 w-3.5" />
+                            Book
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </motion.aside>
         </div>

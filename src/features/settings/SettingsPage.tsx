@@ -1,7 +1,12 @@
 import { useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  Bell,
+  Cloud,
+  Compass,
   Download,
   HardDrive,
+  Keyboard,
   Layers,
   Palette,
   Plug,
@@ -12,7 +17,8 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { usePreferences } from '@/hooks/useLiveData';
+import { usePreferences, useSyncConflicts, useSyncOutbox } from '@/hooks/useLiveData';
+import { resolveSyncConflict } from '@/services/sync/conflictResolver';
 import { db } from '@/services/database/db';
 import { loadSampleStudentData, removeSampleData } from '@/services/database/sampleData';
 import { buildDefaultPreferences } from '@/services/database/seedDefaults';
@@ -42,9 +48,17 @@ const ACCENT_SWATCHES = ['#728E6B', '#5B7894', '#B06D43', '#7E68AF', '#3E7E94', 
 
 export function SettingsPage() {
   const preferences = usePreferences();
+  const outbox = useSyncOutbox();
+  const conflicts = useSyncConflicts();
+  const pendingOutboxCount = outbox.filter((o) => !o.syncedAt).length;
+  const openConflicts = conflicts.filter((c) => c.status === 'open');
   const setSpaceManagerOpen = useUiStore((s) => s.setSpaceManagerOpen);
   const setActiveNav = useUiStore((s) => s.setActiveNav);
+  const openTutorial = useUiStore((s) => s.openTutorial);
   const pushToast = useUndoStore((s) => s.pushToast);
+
+  const [cloudUrl, setCloudUrl] = useState(preferences.cloudSync?.supabaseUrl ?? '');
+  const [cloudKey, setCloudKey] = useState(preferences.cloudSync?.supabaseAnonKey ?? '');
 
   const jsonInputRef = useRef<HTMLInputElement>(null);
   const icsInputRef = useRef<HTMLInputElement>(null);
@@ -422,6 +436,29 @@ export function SettingsPage() {
         </div>
       </section>
 
+      {/* Tutorial & Keyboard Shortcuts */}
+      <section className="tempo-card p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-display text-base font-bold text-[var(--ink-strong)] flex items-center gap-2">
+            <Compass className="h-4 w-4 text-[var(--accent-strong)]" />
+            Tutorial & Keyboard Shortcuts
+          </h2>
+          <p className="text-xs text-[var(--muted)]">
+            Replay the 7-step interactive tour or view keyboard shortcuts & scheduling visual legend (press ? anytime).
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => openTutorial('reference')}>
+            <Keyboard className="h-3.5 w-3.5" />
+            View Shortcuts
+          </Button>
+          <Button variant="soft" size="sm" onClick={() => openTutorial('tour', 0)}>
+            <Compass className="h-3.5 w-3.5" />
+            Start Interactive Tour
+          </Button>
+        </div>
+      </section>
+
       {/* Connected Apps */}
       <section className="tempo-card p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -452,6 +489,289 @@ export function SettingsPage() {
         <Button variant="outline" size="sm" onClick={() => setSpaceManagerOpen(true)}>
           Manage spaces
         </Button>
+      </section>
+
+      {/* Reminders & Notifications */}
+      <section className="tempo-card p-5 space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="font-display text-base font-bold text-[var(--ink-strong)] flex items-center gap-2">
+              <Bell className="h-4 w-4 text-[var(--accent-strong)]" />
+              Reminders & Quiet Hours
+            </h2>
+            <p className="text-xs text-[var(--muted)]">
+              Deduplicated in-app alerts while Tempo is open. Browser notifications work only in active tabs (no background push server is configured).
+            </p>
+          </div>
+          <Switch
+            checked={Boolean(preferences.reminders?.enabled)}
+            onCheckedChange={(enabled) =>
+              void updatePref({
+                reminders: {
+                  enabled,
+                  eventLeadMinutes: preferences.reminders?.eventLeadMinutes ?? 15,
+                  deadlineLeadHours: preferences.reminders?.deadlineLeadHours ?? 24,
+                  browserNotifications: preferences.reminders?.browserNotifications ?? false,
+                  quietHours: preferences.reminders?.quietHours ?? { start: '22:00', end: '07:00' },
+                },
+              })
+            }
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <label className="space-y-1">
+            <span className="font-medium text-[var(--muted)]">Event lead (min)</span>
+            <Input
+              type="number"
+              min={1}
+              max={120}
+              value={preferences.reminders?.eventLeadMinutes ?? 15}
+              onChange={(e) =>
+                void updatePref({
+                  reminders: {
+                    ...(preferences.reminders ?? {
+                      enabled: true,
+                      eventLeadMinutes: 15,
+                      deadlineLeadHours: 24,
+                      browserNotifications: false,
+                      quietHours: { start: '22:00', end: '07:00' },
+                    }),
+                    eventLeadMinutes: Math.max(1, Number(e.target.value) || 15),
+                  },
+                })
+              }
+              className="h-8 text-xs tabular-nums"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="font-medium text-[var(--muted)]">Deadline lead (hrs)</span>
+            <Input
+              type="number"
+              min={1}
+              max={168}
+              value={preferences.reminders?.deadlineLeadHours ?? 24}
+              onChange={(e) =>
+                void updatePref({
+                  reminders: {
+                    ...(preferences.reminders ?? {
+                      enabled: true,
+                      eventLeadMinutes: 15,
+                      deadlineLeadHours: 24,
+                      browserNotifications: false,
+                      quietHours: { start: '22:00', end: '07:00' },
+                    }),
+                    deadlineLeadHours: Math.max(1, Number(e.target.value) || 24),
+                  },
+                })
+              }
+              className="h-8 text-xs tabular-nums"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="font-medium text-[var(--muted)]">Quiet start</span>
+            <Input
+              type="time"
+              value={preferences.reminders?.quietHours?.start ?? '22:00'}
+              onChange={(e) =>
+                void updatePref({
+                  reminders: {
+                    ...(preferences.reminders ?? {
+                      enabled: true,
+                      eventLeadMinutes: 15,
+                      deadlineLeadHours: 24,
+                      browserNotifications: false,
+                      quietHours: { start: '22:00', end: '07:00' },
+                    }),
+                    quietHours: {
+                      start: e.target.value,
+                      end: preferences.reminders?.quietHours?.end ?? '07:00',
+                    },
+                  },
+                })
+              }
+              className="h-8 text-xs tabular-nums"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="font-medium text-[var(--muted)]">Quiet end</span>
+            <Input
+              type="time"
+              value={preferences.reminders?.quietHours?.end ?? '07:00'}
+              onChange={(e) =>
+                void updatePref({
+                  reminders: {
+                    ...(preferences.reminders ?? {
+                      enabled: true,
+                      eventLeadMinutes: 15,
+                      deadlineLeadHours: 24,
+                      browserNotifications: false,
+                      quietHours: { start: '22:00', end: '07:00' },
+                    }),
+                    quietHours: {
+                      start: preferences.reminders?.quietHours?.start ?? '22:00',
+                      end: e.target.value,
+                    },
+                  },
+                })
+              }
+              className="h-8 text-xs tabular-nums"
+            />
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+          <span className="text-[var(--muted)]">
+            Browser notification permission:{' '}
+            <strong className="text-[var(--ink-strong)]">
+              {typeof Notification === 'undefined' ? 'unsupported' : Notification.permission}
+            </strong>
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={async () => {
+              if (typeof Notification === 'undefined') {
+                pushToast({ message: 'Browser notifications are not supported on this device.', tone: 'warning' });
+                return;
+              }
+              const perm = await Notification.requestPermission();
+              await updatePref({
+                reminders: {
+                  ...(preferences.reminders ?? {
+                    enabled: true,
+                    eventLeadMinutes: 15,
+                    deadlineLeadHours: 24,
+                    browserNotifications: false,
+                    quietHours: { start: '22:00', end: '07:00' },
+                  }),
+                  browserNotifications: perm === 'granted',
+                },
+              });
+              pushToast({
+                message:
+                  perm === 'granted'
+                    ? 'Active-tab notifications enabled'
+                    : 'Notifications remain in-app only',
+              });
+            }}
+          >
+            Enable browser alerts
+          </Button>
+        </div>
+      </section>
+
+      {/* Optional Cloud Sync (Supabase) */}
+      <section className="tempo-card p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="font-display text-base font-bold text-[var(--ink-strong)] flex items-center gap-2">
+              <Cloud className="h-4 w-4 text-[var(--accent-strong)]" />
+              Optional Cloud Sync (Supabase)
+            </h2>
+            <p className="text-xs text-[var(--muted)]">
+              IndexedDB always stays primary. Configure your own Supabase project to sync across devices—or leave disabled for 100% local-only mode. See SYNC_SETUP.md for SQL & RLS setup.
+            </p>
+          </div>
+          <span className="rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-strong)]">
+            {preferences.cloudSync?.enabled ? 'Cloud configured' : 'Local-only mode'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+          <label className="space-y-1">
+            <span className="font-medium text-[var(--muted)]">Supabase Project URL</span>
+            <Input
+              value={cloudUrl}
+              onChange={(e) => setCloudUrl(e.target.value)}
+              placeholder="https://your-project.supabase.co"
+              className="h-8 text-xs"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="font-medium text-[var(--muted)]">Anon / Publishable Key (never service-role!)</span>
+            <Input
+              type="password"
+              value={cloudKey}
+              onChange={(e) => setCloudKey(e.target.value)}
+              placeholder="eyJ..."
+              className="h-8 text-xs"
+            />
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="text-[var(--muted)] tabular-nums">
+            Pending outbox: <strong className="text-[var(--ink-strong)]">{pendingOutboxCount}</strong>
+            {preferences.cloudSync?.lastSyncedAt && (
+              <> · Last sync: {new Date(preferences.cloudSync.lastSyncedAt).toLocaleString()}</>
+            )}
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {preferences.cloudSync?.enabled && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  void updatePref({
+                    cloudSync: { enabled: false },
+                  })
+                }
+              >
+                Disconnect (stay local)
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!cloudUrl.trim() || !cloudKey.trim()}
+              onClick={async () => {
+                await updatePref({
+                  cloudSync: {
+                    enabled: true,
+                    supabaseUrl: cloudUrl.trim(),
+                    supabaseAnonKey: cloudKey.trim(),
+                    lastSyncedAt: preferences.cloudSync?.lastSyncedAt,
+                  },
+                });
+                pushToast({
+                  message: 'Saved Supabase sync settings locally',
+                  description: 'Keys are excluded from JSON backups.',
+                  tone: 'success',
+                });
+              }}
+            >
+              Save config
+            </Button>
+          </div>
+        </div>
+
+        {openConflicts.length > 0 && (
+          <div className="space-y-2 rounded-[var(--radius-sm)] border border-[var(--warning)]/45 bg-[var(--warning-soft)] p-3 text-xs">
+            <p className="font-semibold text-[var(--ink-strong)] flex items-center gap-1.5">
+              <AlertTriangle className="h-3.5 w-3.5 text-[var(--warning)]" />
+              {openConflicts.length} sync conflict{openConflicts.length === 1 ? '' : 's'} need review
+            </p>
+            {openConflicts.map((c) => (
+              <div
+                key={c.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded bg-[var(--surface)] px-2.5 py-1.5"
+              >
+                <span className="truncate">
+                  {c.entityType} · {c.title}
+                </span>
+                <div className="flex gap-1.5">
+                  <Button size="sm" variant="outline" className="h-6 text-[11px]" onClick={() => void resolveSyncConflict(c.id, 'local')}>
+                    Keep local
+                  </Button>
+                  <Button size="sm" variant="soft" className="h-6 text-[11px]" onClick={() => void resolveSyncConflict(c.id, 'remote')}>
+                    Use remote
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Local Data, Backup, ICS & Sample Data */}

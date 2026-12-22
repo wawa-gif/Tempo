@@ -11,6 +11,7 @@ import { YearView } from './YearView';
 import { AgendaView } from './AgendaView';
 import { AvailabilityView } from './AvailabilityView';
 import { WorkloadView } from './WorkloadView';
+import { HorizontalTimelineView } from './HorizontalTimelineView';
 
 export function CalendarPage() {
   const calendarView = useUiStore((s) => s.calendarView);
@@ -83,6 +84,13 @@ export function CalendarPage() {
       {calendarView === 'week' && (
         <TimeGridView
           mode="week"
+          blocks={blocks}
+          activities={filteredActivities}
+          preferences={preferences}
+        />
+      )}
+      {calendarView === 'timeline' && (
+        <HorizontalTimelineView
           blocks={blocks}
           activities={filteredActivities}
           preferences={preferences}

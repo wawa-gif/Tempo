@@ -37,6 +37,12 @@ interface UiState {
   mobileMoreOpen: boolean;
   inboxTrayOpen: boolean;
   collapseSleepingHours: boolean;
+  tutorialOpen: boolean;
+  tutorialMode: 'tour' | 'reference';
+  tutorialStep: number;
+  monthDisplayMode: 'events' | 'capacity';
+  planMode: 'today' | 'this_week' | 'next_week' | 'custom';
+  assignmentPrepActivityId: string | null;
 
   setActiveNav: (nav: NavSection) => void;
   toggleSpaceFilter: (spaceId: string) => void;
@@ -57,6 +63,14 @@ interface UiState {
   setMobileMoreOpen: (open: boolean) => void;
   setInboxTrayOpen: (open: boolean) => void;
   setCollapseSleepingHours: (collapse: boolean) => void;
+  openTutorial: (mode?: 'tour' | 'reference', step?: number) => void;
+  closeTutorial: () => void;
+  setTutorialStep: (step: number) => void;
+  setTutorialMode: (mode: 'tour' | 'reference') => void;
+  setMonthDisplayMode: (mode: 'events' | 'capacity') => void;
+  setPlanMode: (mode: 'today' | 'this_week' | 'next_week' | 'custom') => void;
+  openAssignmentPrep: (activityId: string) => void;
+  closeAssignmentPrep: () => void;
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -75,6 +89,12 @@ export const useUiStore = create<UiState>((set) => ({
   mobileMoreOpen: false,
   inboxTrayOpen: false,
   collapseSleepingHours: true,
+  tutorialOpen: false,
+  tutorialMode: 'tour',
+  tutorialStep: 0,
+  monthDisplayMode: 'events',
+  planMode: 'this_week',
+  assignmentPrepActivityId: null,
 
   setActiveNav: (activeNav) => set({ activeNav, mobileMoreOpen: false }),
   toggleSpaceFilter: (spaceId) =>
@@ -106,4 +126,13 @@ export const useUiStore = create<UiState>((set) => ({
   setMobileMoreOpen: (mobileMoreOpen) => set({ mobileMoreOpen }),
   setInboxTrayOpen: (inboxTrayOpen) => set({ inboxTrayOpen }),
   setCollapseSleepingHours: (collapseSleepingHours) => set({ collapseSleepingHours }),
+  openTutorial: (mode = 'tour', step = 0) =>
+    set({ tutorialOpen: true, tutorialMode: mode, tutorialStep: step, mobileMoreOpen: false }),
+  closeTutorial: () => set({ tutorialOpen: false }),
+  setTutorialStep: (tutorialStep) => set({ tutorialStep }),
+  setTutorialMode: (tutorialMode) => set({ tutorialMode }),
+  setMonthDisplayMode: (monthDisplayMode) => set({ monthDisplayMode }),
+  setPlanMode: (planMode) => set({ planMode }),
+  openAssignmentPrep: (assignmentPrepActivityId) => set({ assignmentPrepActivityId }),
+  closeAssignmentPrep: () => set({ assignmentPrepActivityId: null }),
 }));

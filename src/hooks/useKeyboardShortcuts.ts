@@ -45,6 +45,8 @@ export function useKeyboardShortcuts() {
       if (e.key === 'Escape') {
         if (ui.quickCaptureOpen) {
           ui.closeQuickCapture();
+        } else if (ui.tutorialOpen) {
+          ui.closeTutorial();
         } else if (ui.findTimeOpen) {
           ui.closeFindTime();
         } else if (ui.inspector) {
@@ -61,9 +63,11 @@ export function useKeyboardShortcuts() {
       if (pendingGRef.current && Date.now() - pendingGRef.current < 1200) {
         pendingGRef.current = null;
         if (key === 't') ui.setActiveNav('today');
+        else if (key === 'w') ui.setActiveNav('plan');
         else if (key === 'c') ui.setActiveNav('calendar');
         else if (key === 'i') ui.setActiveNav('inbox');
         else if (key === 'p') ui.setActiveNav('projects');
+        else if (key === 'a') ui.setActiveNav('academic');
         else if (key === 'r') ui.setActiveNav('routines');
         else if (key === 'n') ui.setActiveNav('insights');
         else if (key === 'x') ui.setActiveNav('connections');
@@ -75,6 +79,16 @@ export function useKeyboardShortcuts() {
 
       if (key === 'g') {
         pendingGRef.current = Date.now();
+        return;
+      }
+
+      if (e.key === '?') {
+        e.preventDefault();
+        if (ui.tutorialOpen && ui.tutorialMode === 'reference') {
+          ui.closeTutorial();
+        } else {
+          ui.openTutorial('reference');
+        }
         return;
       }
 

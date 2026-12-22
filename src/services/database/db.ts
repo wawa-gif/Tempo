@@ -1,8 +1,12 @@
 import Dexie, { type Table } from 'dexie';
 import type {
+  AcademicTerm,
   Activity,
+  ActivityTemplate,
   Category,
+  Course,
   DailyReflection,
+  DeliveredReminder,
   ExternalConnection,
   FocusSessionRecord,
   IncomingDeadlineItem,
@@ -11,6 +15,8 @@ import type {
   Project,
   RecurrenceRule,
   ScheduledSession,
+  SyncConflictRecord,
+  SyncOutboxEntry,
   UserPreferences,
 } from '@/types/domain';
 
@@ -27,6 +33,12 @@ export class TempoDatabase extends Dexie {
   focusSessions!: Table<FocusSessionRecord, string>;
   externalConnections!: Table<ExternalConnection, string>;
   incomingDeadlines!: Table<IncomingDeadlineItem, string>;
+  academicTerms!: Table<AcademicTerm, string>;
+  courses!: Table<Course, string>;
+  activityTemplates!: Table<ActivityTemplate, string>;
+  syncOutbox!: Table<SyncOutboxEntry, string>;
+  syncConflicts!: Table<SyncConflictRecord, string>;
+  deliveredReminders!: Table<DeliveredReminder, string>;
 
   constructor(name = 'tempo-db') {
     super(name);
@@ -61,6 +73,29 @@ export class TempoDatabase extends Dexie {
       focusSessions: 'id, activityId, startedAt',
       externalConnections: 'id, provider, enabled, lastSyncedAt',
       incomingDeadlines: 'id, connectionId, externalKey, status, detectedAt',
+    });
+
+    this.version(3).stores({
+      activities:
+        'id, type, status, schedulingType, priority, spaceId, categoryId, projectId, milestoneId, courseId, deadline, preferredDate, recurrenceRuleId, externalKey, archivedAt, createdAt',
+      scheduledSessions:
+        'id, activityId, startTime, endTime, status, recurrenceInstanceDate',
+      lifeSpaces: 'id, sortOrder, archivedAt',
+      categories: 'id, spaceId, parentCategoryId',
+      projects: 'id, spaceId, status, targetDate',
+      milestones: 'id, projectId, targetDate, status',
+      recurrenceRules: 'id, activityId, kind',
+      userPreferences: 'id',
+      dailyReflections: 'id, date',
+      focusSessions: 'id, activityId, startedAt',
+      externalConnections: 'id, provider, enabled, lastSyncedAt',
+      incomingDeadlines: 'id, connectionId, externalKey, status, detectedAt',
+      academicTerms: 'id, isActive, startDate, endDate, archivedAt',
+      courses: 'id, termId, spaceId, code, archivedAt',
+      activityTemplates: 'id, kind, name',
+      syncOutbox: 'id, entityType, entityId, updatedAt, syncedAt',
+      syncConflicts: 'id, entityType, entityId, status, detectedAt',
+      deliveredReminders: 'id, targetKey, deliveredAt',
     });
   }
 }

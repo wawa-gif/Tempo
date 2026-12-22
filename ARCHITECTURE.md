@@ -19,24 +19,30 @@ This guarantees:
 4. Completing one session logs progress without prematurely completing a multi-session activity.
 5. Completing an activity propagates across Today, Calendar, Inbox, Projects, and Insights.
 
-## 2. Database Schema (Dexie.js / IndexedDB v1)
+## 2. Database Schema (Dexie.js / IndexedDB v3)
 
-Database name: `tempo-db` (`src/services/database/db.ts`).
+Database name: `tempo-db` (`src/services/database/db.ts`). Preserves `version(1)` and `version(2)` non-destructively and adds `version(3)`:
 
 | Table | Indexes | Purpose |
 | --- | --- | --- |
-| `activities` | `id, type, status, schedulingType, priority, spaceId, categoryId, projectId, milestoneId, deadline, preferredDate, recurrenceRuleId, archivedAt, createdAt` | Unified intent records (tasks, events, deadlines, routines, reminders, personal plans) |
+| `activities` | `id, type, status, schedulingType, priority, spaceId, categoryId, projectId, milestoneId, courseId, deadline, preferredDate, recurrenceRuleId, externalKey, archivedAt, createdAt` | Unified intent records (tasks, events, deadlines, routines, reminders, personal plans) |
 | `scheduledSessions` | `id, activityId, startTime, endTime, status, recurrenceInstanceDate` | Concrete time blocks linked to `activities` |
 | `lifeSpaces` | `id, sortOrder, archivedAt` | Top-level organizational layers (not isolated calendars) |
 | `categories` | `id, spaceId, parentCategoryId` | Nested subcategories inside Life Spaces |
 | `projects` | `id, spaceId, status, targetDate` | Long-term projects linking tasks, milestones, and sessions |
 | `milestones` | `id, projectId, targetDate, status` | Checkpoints inside a project |
 | `recurrenceRules` | `id, activityId, kind` | `rrule` schedules and frequency-based routines with `exceptions` |
-| `userPreferences` | `id` (`'default'`) | Themes, hours, protected time, buffer, time zone, density |
+| `userPreferences` | `id` (`'default'`) | Themes, hours, protected time, buffer, time zone, density, dashboard sections, reminders, cloud sync config |
 | `dailyReflections` | `id` (`YYYY-MM-DD`), `date` | Reflection notes & up to 3 `priorityActivityIds` |
 | `focusSessions` | `id, activityId, startedAt` | Actual recorded focus timer sessions |
-| `externalConnections` | `id, provider, enabled, lastSyncedAt` | Canvas LMS, Gmail, Google Calendar, Outlook, ICS feed connections (added in Dexie v2) |
-| `incomingDeadlines` | `id, connectionId, externalKey, status, detectedAt` | Pending/imported/dismissed external items for deduplication & review (added in Dexie v2) |
+| `externalConnections` | `id, provider, enabled, lastSyncedAt` | Canvas LMS, Gmail, Google Calendar, Outlook, ICS feed connections (v2) |
+| `incomingDeadlines` | `id, connectionId, externalKey, status, detectedAt` | Pending/imported/dismissed external items for deduplication & review (v2) |
+| `academicTerms` | `id, isActive, startDate, endDate, archivedAt` | Active & archived academic semesters/terms (v3) |
+| `courses` | `id, termId, spaceId, code, archivedAt` | Courses linked to Academic Life Space & Canvas course codes (v3) |
+| `activityTemplates` | `id, kind, name` | Editable Quick Capture & Assignment Prep templates (v3) |
+| `syncOutbox` | `id, entityType, entityId, updatedAt, syncedAt` | Queued local mutations for optional cloud sync (v3) |
+| `syncConflicts` | `id, entityType, entityId, status, detectedAt` | Concurrent edit & delete-vs-edit conflict records (v3) |
+| `deliveredReminders` | `id, targetKey, deliveredAt` | Deduplication ledger for foreground reminders (v3) |
 
 ### Date & Time Representation
 
@@ -59,7 +65,11 @@ Database name: `tempo-db` (`src/services/database/db.ts`).
 | Backup & Restore | `src/services/export/backupService.ts` | Versioned JSON schema export, validation, and safe transactional import |
 | ICS Import/Export | `src/services/export/icsService.ts` | RFC 5545 `.ics` serializer and parser for interoperability with external calendars |
 | External Integrations | `src/services/integrations/` | `proxyFetch.ts` (uses Vite `/api/tempo-fetch` HTTPS proxy), `icsConnector.ts`, `canvasApiConnector.ts`, `emailDeadlineParser.ts`, `gmailConnector.ts` (read-only OAuth), `syncEngine.ts` (idempotent `externalKey` upsert + background auto-sync) |
-| Sync Adapter | `src/services/sync/syncAdapter.ts` | Clean `SyncProvider` interface (`LocalOnlySyncProvider` default) prepared for future optional Supabase sync |
+| Recommendation Engine | `src/services/scheduling/recommendationService.ts` | Deterministic, dependency-aware `What Can I Do Right Now?` ranking with explainable reasons |
+| Split Scheduling | `src/services/scheduling/availabilityService.ts` | `findSplitSchedulePlan` balances large durations across days respecting breaks, buffers, protected time, and time-of-day |
+| Sync & Conflicts | `src/services/sync/` | `LocalOnlySyncProvider` default, optional `SupabaseSyncProvider`, `syncOutboxService`, and version/timestamp `conflictResolver` |
+| Reminders | `src/services/notifications/reminderService.ts` | Foreground-only lead-time evaluator with overnight quiet hours and `deliveredReminders` deduplication |
+| Production Proxy Worker | `workers/tempo-proxy/` | Hardened Cloudflare Worker (HTTPS-only, SSRF guard, manual redirect checks, origin/host allowlists, rate limiting, secret redaction) |
 
 ## 4. State Management Boundaries
 

@@ -52,10 +52,31 @@ async function createOrUpdateActivityFromItem(
   const existing = await db.activities.where('externalKey').equals(externalKey).first();
 
   if (existing) {
-    // Update title/deadline/source in place while preserving user notes, subtasks & status
+    const previousDeadline = existing.deadline;
+    const nextDeadline = item.kind === 'deadline' ? item.deadline : existing.deadline;
+    const deadlineChanged = Boolean(
+      item.kind === 'deadline' && previousDeadline && nextDeadline && previousDeadline !== nextDeadline,
+    );
+
+    // Check whether any linked work session now ends after the updated deadline
+    let hasDeadlineConflict = existing.externalSource?.hasDeadlineConflict;
+    if (deadlineChanged && nextDeadline) {
+      const nextDlDate = getDeadlineDate(nextDeadline, item.deadlineHasTime);
+      const linkedSessions = await db.scheduledSessions
+        .where('activityId')
+        .equals(existing.id)
+        .toArray();
+      hasDeadlineConflict = nextDlDate
+        ? linkedSessions.some(
+            (s) => s.status !== 'cancelled' && new Date(s.endTime).getTime() > nextDlDate.getTime(),
+          )
+        : false;
+    }
+
+    // Update title/deadline/source in place while preserving user notes, subtasks, priorities, estimated effort & sessions
     await db.activities.update(existing.id, {
       title: item.title,
-      deadline: item.kind === 'deadline' ? item.deadline : existing.deadline,
+      deadline: nextDeadline,
       deadlineHasTime:
         item.kind === 'deadline' ? item.deadlineHasTime : existing.deadlineHasTime,
       externalSource: {
@@ -66,6 +87,9 @@ async function createOrUpdateActivityFromItem(
         courseName: item.courseName,
         sender: item.sender,
         lastSyncedAt: now,
+        previousDeadline: deadlineChanged ? previousDeadline : existing.externalSource?.previousDeadline,
+        hasDeadlineConflict,
+        removedAt: undefined,
       },
       updatedAt: now,
     });
@@ -242,6 +266,31 @@ export async function upsertDetectedItems(
   };
 }
 
+export async function markRemovedExternalItems(
+  connectionId: string,
+  seenExternalKeys: Set<string>,
+): Promise<number> {
+  const now = new Date().toISOString();
+  const linked = await db.activities
+    .filter((a) => a.externalSource?.connectionId === connectionId)
+    .toArray();
+  let removedCount = 0;
+  for (const act of linked) {
+    if (!act.externalKey) continue;
+    if (!seenExternalKeys.has(act.externalKey) && !act.externalSource?.removedAt) {
+      await db.activities.update(act.id, {
+        externalSource: {
+          ...act.externalSource!,
+          removedAt: now,
+        },
+        updatedAt: now,
+      });
+      removedCount++;
+    }
+  }
+  return removedCount;
+}
+
 export async function syncConnection(
   connectionId: string,
   options?: { gmailAccessToken?: string },
@@ -270,6 +319,15 @@ export async function syncConnection(
     }
 
     const result = await upsertDetectedItems(connection, items);
+    // Mark disappeared external records without deleting local user notes/subtasks/sessions
+    if (
+      connection.provider === 'canvas_ics' ||
+      connection.provider === 'canvas_api' ||
+      connection.provider === 'ics_feed'
+    ) {
+      const seenKeys = new Set(items.map((it) => `${connection.id}:${it.externalId}`));
+      await markRemovedExternalItems(connection.id, seenKeys);
+    }
     const spanLabel =
       result.minDate && result.maxDate
         ? ` (${format(new Date(result.minDate), 'MMM d, yyyy')} – ${format(new Date(result.maxDate), 'MMM d, yyyy')})`
