@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '@/app/App';
 import { db } from '@/services/database/db';
@@ -105,6 +105,44 @@ describe('Interactive Tutorial & Quick Reference', () => {
     await waitFor(() => {
       expect(screen.getByText(/Scheduling Visual Language/i)).toBeInTheDocument();
       expect(screen.getByText(/Open Quick Capture/i)).toBeInTheDocument();
+    });
+  }, 15000);
+
+  it('opens How-To Guides, switches between operational topics, and launches target workspace via Go there & try it', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /Guide & Tour/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /^How-To$/i })).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole('button', { name: /^How-To$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Step-by-step walkthrough/i)).toBeInTheDocument();
+      expect(screen.getByText(/Read the NOW & NEXT hero/i)).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /Quick Capture \(Ctrl\+K\)/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Syntax examples/i)).toBeInTheDocument();
+      expect(screen.getByText(/Exercise between 4 PM and 8 PM tomorrow/i)).toBeInTheDocument();
+    });
+
+    const dialog = screen.getByRole('dialog', { name: /Tempo guide and keyboard shortcuts/i });
+    await user.click(within(dialog).getByRole('button', { name: /Plan My Week/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Check the Workload Capacity Ledger/i)).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /Go there & try it/i }));
+    await waitFor(() => {
+      expect(useUiStore.getState().activeNav).toBe('plan');
+      expect(useUiStore.getState().tutorialOpen).toBe(false);
     });
   }, 15000);
 });

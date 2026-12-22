@@ -38,7 +38,7 @@ interface UiState {
   inboxTrayOpen: boolean;
   collapseSleepingHours: boolean;
   tutorialOpen: boolean;
-  tutorialMode: 'tour' | 'reference';
+  tutorialMode: 'tour' | 'guides' | 'reference';
   tutorialStep: number;
   monthDisplayMode: 'events' | 'capacity';
   planMode: 'today' | 'this_week' | 'next_week' | 'custom';
@@ -63,10 +63,10 @@ interface UiState {
   setMobileMoreOpen: (open: boolean) => void;
   setInboxTrayOpen: (open: boolean) => void;
   setCollapseSleepingHours: (collapse: boolean) => void;
-  openTutorial: (mode?: 'tour' | 'reference', step?: number) => void;
+  openTutorial: (mode?: 'tour' | 'guides' | 'reference', step?: number) => void;
   closeTutorial: () => void;
   setTutorialStep: (step: number) => void;
-  setTutorialMode: (mode: 'tour' | 'reference') => void;
+  setTutorialMode: (mode: 'tour' | 'guides' | 'reference') => void;
   setMonthDisplayMode: (mode: 'events' | 'capacity') => void;
   setPlanMode: (mode: 'today' | 'this_week' | 'next_week' | 'custom') => void;
   openAssignmentPrep: (activityId: string) => void;

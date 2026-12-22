@@ -447,7 +447,10 @@ export function SettingsPage() {
             Replay the 7-step interactive tour or view keyboard shortcuts & scheduling visual legend (press ? anytime).
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => openTutorial('guides')}>
+            How-To Guides
+          </Button>
           <Button variant="outline" size="sm" onClick={() => openTutorial('reference')}>
             <Keyboard className="h-3.5 w-3.5" />
             View Shortcuts
