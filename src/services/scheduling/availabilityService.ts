@@ -9,7 +9,13 @@ import {
   min as dateMin,
   startOfDay,
 } from 'date-fns';
-import { fromDateKey, setTimeOnDate, toDateKey } from '@/lib/utils';
+import {
+  fromDateKey,
+  minutesToHHMM,
+  setTimeOnDate,
+  toDateKey,
+  toMinutesFromMidnight,
+} from '@/lib/utils';
 import type {
   Activity,
   AvailableSlot,
@@ -138,6 +144,8 @@ export function calculateDayAvailability(params: {
   includeTentative?: boolean;
   minSlotMinutes?: number;
   excludeActivityId?: string;
+  windowStartOverride?: Date;
+  windowEndOverride?: Date;
 }): DayAvailabilitySummary {
   const {
     day,
@@ -147,11 +155,13 @@ export function calculateDayAvailability(params: {
     includeTentative = false,
     minSlotMinutes = 15,
     excludeActivityId,
+    windowStartOverride,
+    windowEndOverride,
   } = params;
 
   const base = startOfDay(day);
-  const windowStart = setTimeOnDate(base, preferences.planningHours.start);
-  const windowEnd = setTimeOnDate(base, preferences.planningHours.end);
+  const windowStart = windowStartOverride ?? setTimeOnDate(base, preferences.planningHours.start);
+  const windowEnd = windowEndOverride ?? setTimeOnDate(base, preferences.planningHours.end);
   const planningMinutes = Math.max(0, differenceInMinutes(windowEnd, windowStart));
   const buffer = includeTravelBuffer ? Math.max(0, preferences.travelBufferMinutes) : 0;
 
@@ -249,28 +259,47 @@ export interface SplitSchedulePlan {
   explanation: string;
 }
 
+export const TIME_OF_DAY_RANGES: Record<
+  Exclude<TimeOfDayPreference, 'any'>,
+  { start: string; end: string; label: string }
+> = {
+  morning: { start: '07:00', end: '12:00', label: 'Morning' },
+  afternoon: { start: '12:00', end: '17:30', label: 'Afternoon' },
+  evening: { start: '17:00', end: '22:00', label: 'Evening' },
+};
+
 function getEffectiveTimeBounds(
   earliestTime?: string,
   latestTime?: string,
   preferredTimeOfDay: TimeOfDayPreference = 'any',
 ): { earliest?: string; latest?: string } {
-  const todBounds: Record<TimeOfDayPreference, { s?: string; e?: string }> = {
-    any: {},
-    morning: { s: '06:00', e: '12:00' },
-    afternoon: { s: '12:00', e: '17:30' },
-    evening: { s: '17:00', e: '22:00' },
+  let earliestMin = earliestTime ? toMinutesFromMidnight(earliestTime) : undefined;
+  let latestMin = latestTime ? toMinutesFromMidnight(latestTime) : undefined;
+
+  if (preferredTimeOfDay !== 'any') {
+    const range = TIME_OF_DAY_RANGES[preferredTimeOfDay];
+    const rStart = toMinutesFromMidnight(range.start);
+    const rEnd = toMinutesFromMidnight(range.end);
+    earliestMin = earliestMin === undefined ? rStart : Math.max(earliestMin, rStart);
+    latestMin = latestMin === undefined ? rEnd : Math.min(latestMin, rEnd);
+  }
+
+  return {
+    earliest: earliestMin !== undefined ? minutesToHHMM(earliestMin) : undefined,
+    latest: latestMin !== undefined ? minutesToHHMM(latestMin) : undefined,
   };
-  const b = todBounds[preferredTimeOfDay];
-  let earliest = earliestTime;
-  let latest = latestTime;
-  if (b.s && (!earliest || b.s > earliest)) earliest = b.s;
-  if (b.e && (!latest || b.e < latest)) latest = b.e;
-  return { earliest, latest };
+}
+
+function roundUpToQuarterHour(date: Date): Date {
+  const mins = date.getHours() * 60 + date.getMinutes();
+  const rounded = Math.ceil(mins / 15) * 15;
+  return addMinutes(startOfDay(date), rounded);
 }
 
 /**
  * Deterministic Find Time search.
- * Never fills the entire schedule; surfaces ranked candidate free windows so the user chooses.
+ * Never fills the entire schedule; surfaces balanced, well-spaced candidate free windows
+ * across Morning, Afternoon, and Evening so suggestions aren't pinned to 7:00 AM.
  */
 export function findAvailableTimeSlots(
   query: FindTimeQuery,
@@ -292,17 +321,33 @@ export function findAvailableTimeSlots(
   } = query;
 
   const bounds = getEffectiveTimeBounds(earliestTime, latestTime, preferredTimeOfDay);
+  if (
+    bounds.earliest &&
+    bounds.latest &&
+    toMinutesFromMidnight(bounds.earliest) >= toMinutesFromMidnight(bounds.latest)
+  ) {
+    return [];
+  }
+
   const required = Math.max(15, durationMinutes);
   const results: AvailableSlot[] = [];
   let day = startOfDay(startDate);
   const lastDay = startOfDay(endDate);
+  let daysScanned = 0;
 
-  while (!isAfter(day, lastDay) && results.length < maxResults * 2) {
+  while (!isAfter(day, lastDay) && daysScanned < 90) {
+    daysScanned++;
     if (preferredDays && preferredDays.length > 0 && !preferredDays.includes(day.getDay())) {
       day = addDays(day, 1);
       continue;
     }
 
+    const planStart = setTimeOnDate(day, preferences.planningHours.start);
+    const planEnd = setTimeOnDate(day, preferences.planningHours.end);
+    const earliest = bounds.earliest ? setTimeOnDate(day, bounds.earliest) : planStart;
+    const latest = bounds.latest ? setTimeOnDate(day, bounds.latest) : planEnd;
+
+    // Expand calculation window when explicit bounds or time-of-day reach outside planningHours
     const daySummary = calculateDayAvailability({
       day,
       blocks,
@@ -310,47 +355,229 @@ export function findAvailableTimeSlots(
       includeTravelBuffer: includeBuffer,
       includeTentative: false,
       minSlotMinutes: required,
+      windowStartOverride: dateMin([planStart, earliest]),
+      windowEndOverride: dateMax([planEnd, latest]),
     });
 
-    const earliest = bounds.earliest ? setTimeOnDate(day, bounds.earliest) : daySummary.windowStart;
-    const latest = bounds.latest ? setTimeOnDate(day, bounds.latest) : daySummary.windowEnd;
+    const dayCandidates: AvailableSlot[] = [];
 
     for (const slot of daySummary.freeSlots) {
       let s = dateMax([slot.start, earliest]);
       const e = dateMin([slot.end, latest]);
 
       if (respectPastTime && isSameDay(day, now) && isBefore(s, now)) {
-        // Round up to next quarter hour
-        const mins = now.getHours() * 60 + now.getMinutes();
-        const rounded = Math.ceil(mins / 15) * 15;
-        s = addMinutes(startOfDay(now), rounded);
+        s = roundUpToQuarterHour(now);
       }
 
       const fitMinutes = differenceInMinutes(e, s);
-      if (fitMinutes >= required) {
-        const candidateEnd = addMinutes(s, required);
-        const isBufferRoom = fitMinutes >= required + 30;
-        const startHour = s.getHours();
-        // Slight preference for balanced daytime blocks rather than edge-of-day packing
-        const daytimeScore = startHour >= 9 && startHour <= 17 ? 10 : 5;
-        results.push({
-          start: s,
+      if (fitMinutes < required) continue;
+
+      const latestStart = addMinutes(e, -required);
+      const startsToConsider: Date[] = [];
+      const addUniqueStart = (candidate: Date) => {
+        if (candidate.getTime() < s.getTime() || candidate.getTime() > latestStart.getTime()) {
+          return;
+        }
+        const tooClose = startsToConsider.some(
+          (existing) => Math.abs(differenceInMinutes(candidate, existing)) < Math.max(60, Math.min(required, 90)),
+        );
+        if (!tooClose) startsToConsider.push(candidate);
+      };
+
+      if (preferredTimeOfDay === 'any') {
+        // Offer balanced anchors across Morning / Afternoon / Evening if they fit cleanly
+        const anchors = ['09:30', '13:30', '17:30'].map((t) => setTimeOnDate(day, t));
+        for (const anchor of anchors) {
+          addUniqueStart(anchor);
+        }
+        // Always include gap start if it is already daytime (>= 09:00) or if no anchor fit
+        if (s.getHours() >= 9 || startsToConsider.length === 0) {
+          addUniqueStart(s);
+        }
+      } else {
+        // Requested a specific period: offer gap start + a well-spaced mid-period anchor
+        addUniqueStart(s);
+        const mid = addMinutes(
+          s,
+          Math.floor(differenceInMinutes(latestStart, s) / 2 / 15) * 15,
+        );
+        addUniqueStart(mid);
+      }
+
+      for (const candidateStart of startsToConsider) {
+        const candidateEnd = addMinutes(candidateStart, required);
+        const slackMinutes = fitMinutes - required;
+        const startHour = candidateStart.getHours();
+        let daytimeScore = 5;
+        if (startHour >= 9 && startHour < 18) daytimeScore = 14;
+        else if (startHour >= 18 && startHour < 21) daytimeScore = 11;
+        else if (startHour === 8) daytimeScore = 8;
+
+        const breathingScore = slackMinutes >= 60 ? 4 : slackMinutes >= 30 ? 3 : 0;
+        const exactEdgeBonus = candidateStart.getTime() === s.getTime() && startHour >= 9 ? 1 : 0;
+
+        dayCandidates.push({
+          start: candidateStart,
           end: candidateEnd,
           durationMinutes: required,
           dateKey: toDateKey(day),
-          score: daytimeScore + (isBufferRoom ? 4 : 0),
-          reason: isBufferRoom
-            ? `Leaves ${fitMinutes - required}m breathing room`
-            : 'Exact open window',
+          score: daytimeScore + breathingScore + exactEdgeBonus,
+          reason:
+            slackMinutes >= 30
+              ? `Leaves ${slackMinutes}m breathing room`
+              : 'Exact open window',
         });
+      }
+    }
+
+    const perDayCap = preferredTimeOfDay === 'any' ? 3 : 2;
+    const pickedForDay = dayCandidates
+      .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || a.start.getTime() - b.start.getTime())
+      .slice(0, perDayCap)
+      .sort((a, b) => a.start.getTime() - b.start.getTime());
+
+    results.push(...pickedForDay);
+    if (results.length >= maxResults) break;
+    day = addDays(day, 1);
+  }
+
+  return results
+    .sort(
+      (a, b) =>
+        a.dateKey.localeCompare(b.dateKey) ||
+        a.start.getTime() - b.start.getTime(),
+    )
+    .slice(0, maxResults);
+}
+
+/**
+ * Explains transparently why Find Time returned 0 matching single windows.
+ */
+export function diagnoseNoSlotsReason(
+  query: FindTimeQuery,
+  blocks: CalendarBlockItem[],
+  preferences: UserPreferences,
+): string {
+  const {
+    durationMinutes,
+    startDate,
+    endDate,
+    earliestTime,
+    latestTime,
+    preferredTimeOfDay = 'any',
+    preferredDays,
+    includeBuffer = true,
+    respectPastTime = true,
+    now = new Date(),
+  } = query;
+
+  const bounds = getEffectiveTimeBounds(earliestTime, latestTime, preferredTimeOfDay);
+  if (
+    bounds.earliest &&
+    bounds.latest &&
+    toMinutesFromMidnight(bounds.earliest) >= toMinutesFromMidnight(bounds.latest)
+  ) {
+    return `Your Earliest start (${bounds.earliest}) and Latest end (${bounds.latest}) do not overlap${preferredTimeOfDay !== 'any' ? ` with ${TIME_OF_DAY_RANGES[preferredTimeOfDay].label}` : ''}. Click “Any” or widen the time range.`;
+  }
+
+  const required = Math.max(15, durationMinutes);
+  let checkedDays = 0;
+  let hadBusyOverlap = false;
+  let hadProtectedOverlap = false;
+  let hadBufferBlock = false;
+  let pastTodayOnly = false;
+
+  let day = startOfDay(startDate);
+  const lastDay = startOfDay(endDate);
+  while (!isAfter(day, lastDay) && checkedDays < 31) {
+    if (preferredDays && preferredDays.length > 0 && !preferredDays.includes(day.getDay())) {
+      day = addDays(day, 1);
+      continue;
+    }
+    checkedDays++;
+    const planStart = setTimeOnDate(day, preferences.planningHours.start);
+    const planEnd = setTimeOnDate(day, preferences.planningHours.end);
+    const earliest = bounds.earliest ? setTimeOnDate(day, bounds.earliest) : planStart;
+    const latest = bounds.latest ? setTimeOnDate(day, bounds.latest) : planEnd;
+    const windowSpan = differenceInMinutes(latest, earliest);
+    if (windowSpan < required) {
+      day = addDays(day, 1);
+      continue;
+    }
+
+    if (respectPastTime && isSameDay(day, now) && isBefore(latest, addMinutes(now, required))) {
+      pastTodayOnly = true;
+    }
+
+    const withBuffer = calculateDayAvailability({
+      day,
+      blocks,
+      preferences,
+      includeTravelBuffer: includeBuffer,
+      includeTentative: false,
+      minSlotMinutes: required,
+      windowStartOverride: dateMin([planStart, earliest]),
+      windowEndOverride: dateMax([planEnd, latest]),
+    });
+
+    if (
+      withBuffer.protectedIntervals.some(
+        (iv) => iv.start.getTime() < latest.getTime() && iv.end.getTime() > earliest.getTime(),
+      )
+    ) {
+      hadProtectedOverlap = true;
+    }
+    if (
+      withBuffer.busyIntervals.some(
+        (iv) => iv.start.getTime() < latest.getTime() && iv.end.getTime() > earliest.getTime(),
+      )
+    ) {
+      hadBusyOverlap = true;
+    }
+
+    if (includeBuffer) {
+      const noBuffer = calculateDayAvailability({
+        day,
+        blocks,
+        preferences,
+        includeTravelBuffer: false,
+        includeTentative: false,
+        minSlotMinutes: required,
+        windowStartOverride: dateMin([planStart, earliest]),
+        windowEndOverride: dateMax([planEnd, latest]),
+      });
+      if (
+        noBuffer.freeSlots.some((s) => {
+          const cs = dateMax([s.start, earliest]);
+          const ce = dateMin([s.end, latest]);
+          return differenceInMinutes(ce, cs) >= required;
+        })
+      ) {
+        hadBufferBlock = true;
       }
     }
     day = addDays(day, 1);
   }
 
-  return results
-    .sort((a, b) => a.start.getTime() - b.start.getTime())
-    .slice(0, maxResults);
+  if (checkedDays === 0) {
+    return 'No matching weekdays fall inside your selected date range.';
+  }
+  if (hadBufferBlock) {
+    return `Travel & prep buffers (${preferences.travelBufferMinutes}m) are squeezing out a full ${required}m gap. Try turning buffers off or switching to split scheduling.`;
+  }
+  if (hadProtectedOverlap && hadBusyOverlap) {
+    return `Existing commitments and Protected Personal Time cover this window. Review protected hours in Settings, widen the time range, or try split scheduling.`;
+  }
+  if (hadProtectedOverlap) {
+    return `Protected Personal Time (such as Rest & wind-down) overlaps this ${preferredTimeOfDay !== 'any' ? `${preferredTimeOfDay} ` : ''}window. Adjust Protected Time in Settings or pick another time of day.`;
+  }
+  if (hadBusyOverlap) {
+    return `Scheduled events fill every ${required}m gap in this window. Try split scheduling or widening your dates.`;
+  }
+  if (pastTodayOnly) {
+    return `Today’s remaining window has already passed. Extend “Until date” to include tomorrow.`;
+  }
+  return `No single open ${required}m window was found in this range. Try widening your dates or enabling split scheduling.`;
 }
 
 /**
@@ -431,6 +658,11 @@ export function findSplitSchedulePlan(
       continue;
     }
 
+    const planStart = setTimeOnDate(day, preferences.planningHours.start);
+    const planEnd = setTimeOnDate(day, preferences.planningHours.end);
+    const earliest = bounds.earliest ? setTimeOnDate(day, bounds.earliest) : planStart;
+    const latest = bounds.latest ? setTimeOnDate(day, bounds.latest) : planEnd;
+
     const summary = calculateDayAvailability({
       day,
       blocks,
@@ -438,9 +670,9 @@ export function findSplitSchedulePlan(
       includeTravelBuffer: includeBuffer,
       includeTentative: false,
       minSlotMinutes: minChunk,
+      windowStartOverride: dateMin([planStart, earliest]),
+      windowEndOverride: dateMax([planEnd, latest]),
     });
-    const earliest = bounds.earliest ? setTimeOnDate(day, bounds.earliest) : summary.windowStart;
-    const latest = bounds.latest ? setTimeOnDate(day, bounds.latest) : summary.windowEnd;
 
     const validSlots: AvailableSlot[] = [];
     for (const slot of summary.freeSlots) {

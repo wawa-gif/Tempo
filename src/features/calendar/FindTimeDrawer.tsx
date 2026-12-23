@@ -7,6 +7,8 @@ import { useUndoStore } from '@/stores/undoStore';
 import { useTempoSnapshot } from '@/hooks/useLiveData';
 import { materializeCalendarBlocks } from '@/services/recurrence/recurrenceService';
 import {
+  TIME_OF_DAY_RANGES,
+  diagnoseNoSlotsReason,
   findAvailableTimeSlots,
   findSplitSchedulePlan,
   type TimeOfDayPreference,
@@ -58,8 +60,28 @@ export function FindTimeDrawer() {
       );
       setEarliestTime(targetAct?.earliestStart ?? preferences.planningHours.start);
       setLatestTime(targetAct?.latestEnd ?? preferences.planningHours.end);
+      setTimeOfDay('any');
     }
   }, [open, preselectedActivityId, activities, preferences.planningHours]);
+
+  const handleSelectTimeOfDay = (opt: TimeOfDayPreference) => {
+    setTimeOfDay(opt);
+    if (opt === 'any') {
+      setEarliestTime(preferences.planningHours.start);
+      setLatestTime(preferences.planningHours.end);
+    } else {
+      const range = TIME_OF_DAY_RANGES[opt];
+      setEarliestTime(range.start);
+      setLatestTime(range.end);
+    }
+  };
+
+  const getPeriodLabel = (date: Date): 'Morning' | 'Afternoon' | 'Evening' => {
+    const h = date.getHours();
+    if (h < 12) return 'Morning';
+    if (h < 17) return 'Afternoon';
+    return 'Evening';
+  };
 
   const computedBlocks = useMemo(() => {
     if (!open) return [];
@@ -101,6 +123,44 @@ export function FindTimeDrawer() {
     );
   }, [
     open,
+    startDate,
+    endDate,
+    durationMinutes,
+    earliestTime,
+    latestTime,
+    timeOfDay,
+    preferredDays,
+    includeBuffer,
+    computedBlocks,
+    preferences,
+  ]);
+
+  const noSlotReason = useMemo(() => {
+    if (!open || searchMode !== 'contiguous' || results.length > 0) return '';
+    const sDate = fromDateKey(startDate);
+    const eDate = fromDateKey(endDate);
+    if (eDate.getTime() < sDate.getTime()) {
+      return 'Your “Until date” is before your “From date”.';
+    }
+    return diagnoseNoSlotsReason(
+      {
+        durationMinutes,
+        startDate: sDate,
+        endDate: eDate,
+        earliestTime,
+        latestTime,
+        preferredTimeOfDay: timeOfDay,
+        preferredDays,
+        includeBuffer,
+        respectPastTime: true,
+      },
+      computedBlocks,
+      preferences,
+    );
+  }, [
+    open,
+    searchMode,
+    results.length,
     startDate,
     endDate,
     durationMinutes,
@@ -352,7 +412,7 @@ export function FindTimeDrawer() {
                       <button
                         key={opt.id}
                         type="button"
-                        onClick={() => setTimeOfDay(opt.id)}
+                        onClick={() => handleSelectTimeOfDay(opt.id)}
                         className={`rounded-[var(--radius-xs)] border py-1 text-[11px] font-semibold cursor-pointer transition-colors ${
                           timeOfDay === opt.id
                             ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]'
@@ -442,7 +502,10 @@ export function FindTimeDrawer() {
                   <Input
                     type="time"
                     value={earliestTime}
-                    onChange={(e) => setEarliestTime(e.target.value)}
+                    onChange={(e) => {
+                      setEarliestTime(e.target.value);
+                      setTimeOfDay('any');
+                    }}
                     className="h-8 text-xs tabular-nums"
                   />
                 </label>
@@ -453,7 +516,10 @@ export function FindTimeDrawer() {
                   <Input
                     type="time"
                     value={latestTime}
-                    onChange={(e) => setLatestTime(e.target.value)}
+                    onChange={(e) => {
+                      setLatestTime(e.target.value);
+                      setTimeOfDay('any');
+                    }}
                     className="h-8 text-xs tabular-nums"
                   />
                 </label>
@@ -571,18 +637,34 @@ export function FindTimeDrawer() {
                   </div>
 
                   {results.length === 0 ? (
-                    <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--border-strong)] p-5 text-center text-xs text-[var(--muted)] space-y-2">
-                      <p>
-                        No single open {formatDuration(durationMinutes)} window found in this range.
+                    <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--border-strong)] p-5 text-center text-xs text-[var(--muted)] space-y-2.5">
+                      <p className="text-[var(--ink)] font-medium">
+                        No single open {formatDuration(durationMinutes)} window found.
                       </p>
-                      <Button
-                        variant="soft"
-                        size="sm"
-                        onClick={() => setSearchMode('split')}
-                      >
-                        <Layers className="h-3.5 w-3.5" />
-                        Try split scheduling
-                      </Button>
+                      {noSlotReason && (
+                        <p className="text-[11px] leading-relaxed text-[var(--muted)]">
+                          {noSlotReason}
+                        </p>
+                      )}
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
+                        {timeOfDay !== 'any' && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleSelectTimeOfDay('any')}
+                          >
+                            Switch to Any time
+                          </Button>
+                        )}
+                        <Button
+                          variant="soft"
+                          size="sm"
+                          onClick={() => setSearchMode('split')}
+                        >
+                          <Layers className="h-3.5 w-3.5" />
+                          Try split scheduling
+                        </Button>
+                      </div>
                     </div>
                   ) : (
                     <div className="space-y-2">
@@ -593,9 +675,14 @@ export function FindTimeDrawer() {
                           className="group flex w-full items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-left hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] transition-all cursor-pointer"
                         >
                           <div className="min-w-0">
-                            <p className="text-sm font-semibold text-[var(--ink-strong)] tabular-nums">
-                              {format(slot.start, 'EEE, MMM d')}
-                            </p>
+                            <div className="flex items-center gap-1.5">
+                              <p className="text-sm font-semibold text-[var(--ink-strong)] tabular-nums">
+                                {format(slot.start, 'EEE, MMM d')}
+                              </p>
+                              <span className="rounded-full bg-[var(--surface-subtle)] border border-[var(--border)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--muted)]">
+                                {getPeriodLabel(slot.start)}
+                              </span>
+                            </div>
                             <p className="flex items-center gap-1.5 text-xs text-[var(--muted)] tabular-nums mt-0.5">
                               <Clock className="h-3 w-3" />
                               {formatClockTime(slot.start, preferences.timeFormat)} –{' '}

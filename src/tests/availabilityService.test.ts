@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   calculateDayAvailability,
   detectProjectDeadlineConflict,
+  diagnoseNoSlotsReason,
   findAvailableTimeSlots,
   mergeIntervals,
 } from '@/services/scheduling/availabilityService';
@@ -146,5 +147,100 @@ describe('availabilityService', () => {
     expect(merged[0]!.start.getHours()).toBe(9);
     expect(merged[0]!.end.getHours()).toBe(12);
     expect(merged[1]!.start.getHours()).toBe(14);
+  });
+
+  it('offers balanced morning, afternoon, and evening suggestions on an open day instead of only 7:00 AM', () => {
+    const widePrefs = {
+      ...prefs,
+      planningHours: { start: '07:00', end: '21:00' },
+      protectedTime: [],
+    };
+    const slots = findAvailableTimeSlots(
+      {
+        durationMinutes: 60,
+        startDate: day,
+        endDate: day,
+        preferredTimeOfDay: 'any',
+        includeBuffer: false,
+        respectPastTime: false,
+      },
+      [],
+      widePrefs,
+    );
+    const hours = slots.map((s) => s.start.getHours());
+    expect(hours.length).toBe(3);
+    expect(hours.some((h) => h >= 9 && h < 12)).toBe(true);
+    expect(hours.some((h) => h >= 12 && h < 17)).toBe(true);
+    expect(hours.some((h) => h >= 17 && h <= 20)).toBe(true);
+    expect(hours.includes(7)).toBe(false);
+  });
+
+  it('finds afternoon and evening slots even when planningHours ends at 17:00 or earliestTime is non-padded "7:00"', () => {
+    const earlyPrefs = {
+      ...prefs,
+      planningHours: { start: '07:00', end: '17:00' },
+      protectedTime: [],
+    };
+    const afternoon = findAvailableTimeSlots(
+      {
+        durationMinutes: 60,
+        startDate: day,
+        endDate: day,
+        earliestTime: '7:00',
+        preferredTimeOfDay: 'afternoon',
+        includeBuffer: false,
+        respectPastTime: false,
+      },
+      [],
+      earlyPrefs,
+    );
+    expect(afternoon.length).toBeGreaterThan(0);
+    expect(afternoon.every((s) => s.start.getHours() >= 12 && s.end.getHours() <= 17)).toBe(true);
+
+    const evening = findAvailableTimeSlots(
+      {
+        durationMinutes: 60,
+        startDate: day,
+        endDate: day,
+        earliestTime: '7:00',
+        preferredTimeOfDay: 'evening',
+        includeBuffer: false,
+        respectPastTime: false,
+      },
+      [],
+      earlyPrefs,
+    );
+    expect(evening.length).toBeGreaterThan(0);
+    expect(evening.every((s) => s.start.getHours() >= 17 && s.end.getHours() <= 22)).toBe(true);
+  });
+
+  it('diagnoses protected time and busy overlaps accurately when no slots fit', () => {
+    const protPrefs = {
+      ...prefs,
+      planningHours: { start: '08:00', end: '21:00' },
+      protectedTime: [
+        {
+          id: 'eve_rest',
+          label: 'Rest & wind-down',
+          days: [1],
+          startTime: '17:00',
+          endTime: '23:59',
+          enabled: true,
+        },
+      ],
+    };
+    const reason = diagnoseNoSlotsReason(
+      {
+        durationMinutes: 60,
+        startDate: day,
+        endDate: day,
+        preferredTimeOfDay: 'evening',
+        includeBuffer: false,
+        respectPastTime: false,
+      },
+      [],
+      protPrefs,
+    );
+    expect(reason.toLowerCase()).toContain('protected personal time');
   });
 });
