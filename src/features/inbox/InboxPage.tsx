@@ -3,6 +3,7 @@ import {
   Archive,
   CalendarPlus,
   Check,
+  CheckCheck,
   CheckCircle2,
   Circle,
   Clock,
@@ -17,9 +18,11 @@ import {
 import { useTempoSnapshot } from '@/hooks/useLiveData';
 import {
   archiveActivity,
+  completeActivitiesBatch,
   createActivity,
   deleteActivityPermanently,
   duplicateActivity,
+  restoreActivitiesCompletion,
   restoreActivitySnapshot,
   toggleActivityComplete,
   updateActivity,
@@ -109,6 +112,20 @@ export function InboxPage() {
     }
     pushToast({ message: `Updated ${selectedIds.length} activities`, tone: 'success' });
     setSelectedIds([]);
+  };
+
+  const handleBulkComplete = async () => {
+    if (selectedIds.length === 0) return;
+    const snap = await completeActivitiesBatch(selectedIds);
+    const count = snap.activities.length;
+    setSelectedIds([]);
+    pushToast({
+      message: `Completed ${count} item${count === 1 ? '' : 's'}`,
+      tone: 'success',
+      undo: async () => {
+        await restoreActivitiesCompletion(snap);
+      },
+    });
   };
 
   const handleBulkArchive = async () => {
@@ -209,6 +226,10 @@ export function InboxPage() {
                 </option>
               ))}
             </SelectNative>
+            <Button size="sm" variant="primary" className="h-7 text-xs" onClick={() => void handleBulkComplete()}>
+              <CheckCheck className="h-3 w-3" />
+              Mark done
+            </Button>
             <Button size="sm" variant="secondary" className="h-7 text-xs" onClick={() => void handleBulkAssignSpace()}>
               <Check className="h-3 w-3" />
               Apply

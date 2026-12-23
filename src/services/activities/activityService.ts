@@ -12,6 +12,7 @@ import type {
   RecurrenceRule,
   ScheduledSession,
   SchedulingType,
+  SessionStatus,
   Subtask,
 } from '@/types/domain';
 
@@ -139,6 +140,77 @@ export async function toggleActivityComplete(id: string): Promise<boolean> {
     updatedAt: now,
   });
   return isNowCompleted;
+}
+
+export interface BatchCompletionSnapshot {
+  activities: { id: string; status: ActivityStatus; completedAt?: string }[];
+  sessions: { id: string; status: SessionStatus }[];
+}
+
+/**
+ * Atomically marks multiple activities and any open linked sessions as completed.
+ * Returns a reversible snapshot so 1-click Undo restores exact prior statuses.
+ */
+export async function completeActivitiesBatch(
+  activityIds: string[],
+): Promise<BatchCompletionSnapshot> {
+  const uniqueIds = Array.from(new Set(activityIds));
+  const snapshot: BatchCompletionSnapshot = { activities: [], sessions: [] };
+  if (uniqueIds.length === 0) return snapshot;
+
+  const now = new Date().toISOString();
+
+  await db.transaction('rw', [db.activities, db.scheduledSessions], async () => {
+    for (const id of uniqueIds) {
+      const act = await db.activities.get(id);
+      if (!act || act.status === 'completed' || act.status === 'archived') continue;
+
+      snapshot.activities.push({
+        id: act.id,
+        status: act.status,
+        completedAt: act.completedAt,
+      });
+      await db.activities.update(act.id, {
+        status: 'completed',
+        completedAt: now,
+        updatedAt: now,
+      });
+
+      const linked = await db.scheduledSessions.where('activityId').equals(act.id).toArray();
+      for (const s of linked) {
+        if (s.status === 'scheduled' || s.status === 'in_progress' || s.status === 'missed') {
+          snapshot.sessions.push({ id: s.id, status: s.status });
+          await db.scheduledSessions.update(s.id, {
+            status: 'completed',
+            updatedAt: now,
+          });
+        }
+      }
+    }
+  });
+
+  return snapshot;
+}
+
+export async function restoreActivitiesCompletion(
+  snapshot: BatchCompletionSnapshot,
+): Promise<void> {
+  const now = new Date().toISOString();
+  await db.transaction('rw', [db.activities, db.scheduledSessions], async () => {
+    for (const a of snapshot.activities) {
+      await db.activities.update(a.id, {
+        status: a.status,
+        completedAt: a.completedAt,
+        updatedAt: now,
+      });
+    }
+    for (const s of snapshot.sessions) {
+      await db.scheduledSessions.update(s.id, {
+        status: s.status,
+        updatedAt: now,
+      });
+    }
+  });
 }
 
 export async function createScheduledSession(input: CreateSessionInput): Promise<ScheduledSession> {

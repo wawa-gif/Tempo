@@ -45,6 +45,8 @@ export function useKeyboardShortcuts() {
       if (e.key === 'Escape') {
         if (ui.quickCaptureOpen) {
           ui.closeQuickCapture();
+        } else if (ui.quickCompleteOpen) {
+          ui.closeQuickComplete();
         } else if (ui.tutorialOpen) {
           ui.closeTutorial();
         } else if (ui.findTimeOpen) {

@@ -15,6 +15,7 @@ import {
   ArrowUp,
   CalendarRange,
   Check,
+  CheckCheck,
   Clock,
   Flag,
   FolderKanban,
@@ -89,6 +90,7 @@ export function TodayPage() {
   const activeSpaceIds = useUiStore((s) => s.activeSpaceIds);
   const openInspector = useUiStore((s) => s.openInspector);
   const openQuickCapture = useUiStore((s) => s.openQuickCapture);
+  const openQuickComplete = useUiStore((s) => s.openQuickComplete);
   const openTutorial = useUiStore((s) => s.openTutorial);
   const setActiveNav = useUiStore((s) => s.setActiveNav);
   const setSelectedProjectId = useUiStore((s) => s.setSelectedProjectId);
@@ -515,6 +517,20 @@ export function TodayPage() {
             variant="outline"
             size="sm"
             className="shrink-0 text-xs"
+            onClick={() => openQuickComplete('auto')}
+          >
+            <CheckCheck className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
+            Quick Complete
+            {pastDueDeadlines.length > 0 && (
+              <span className="ml-0.5 rounded-full bg-[var(--danger-soft)] px-1.5 py-0 text-[10px] font-bold text-[var(--danger)] tabular-nums">
+                {pastDueDeadlines.length}
+              </span>
+            )}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="shrink-0 text-xs"
             onClick={() => {
               setCalendarView('agenda');
               setActiveNav('calendar');
@@ -669,7 +685,16 @@ export function TodayPage() {
                   <Flag className="h-4 w-4 text-[var(--warning)]" />
                   Upcoming Deadlines
                 </h2>
-                <div className="inline-flex rounded-[var(--radius-xs)] border border-[var(--border)] bg-[var(--surface-subtle)] p-0.5 text-[10.5px]">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => openQuickComplete('deadlines')}
+                    className="inline-flex items-center gap-1 rounded-[var(--radius-xs)] border border-[var(--border)] bg-[var(--surface-subtle)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--accent-strong)] hover:border-[var(--accent)] cursor-pointer transition-colors"
+                  >
+                    <CheckCheck className="h-3 w-3" />
+                    Batch done
+                  </button>
+                  <div className="inline-flex rounded-[var(--radius-xs)] border border-[var(--border)] bg-[var(--surface-subtle)] p-0.5 text-[10.5px]">
                   {(
                     [
                       { id: '30d', label: '30d' },
@@ -690,6 +715,7 @@ export function TodayPage() {
                       {opt.label}
                     </button>
                   ))}
+                  </div>
                 </div>
               </div>
 

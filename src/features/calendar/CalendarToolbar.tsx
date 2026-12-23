@@ -10,6 +10,7 @@ import {
   subYears,
 } from 'date-fns';
 import {
+  CheckCheck,
   ChevronLeft,
   ChevronRight,
   Inbox,
@@ -41,6 +42,7 @@ export function CalendarToolbar() {
   const calendarDateKey = useUiStore((s) => s.calendarDateKey);
   const setCalendarDateKey = useUiStore((s) => s.setCalendarDateKey);
   const openFindTime = useUiStore((s) => s.openFindTime);
+  const openQuickComplete = useUiStore((s) => s.openQuickComplete);
   const inboxTrayOpen = useUiStore((s) => s.inboxTrayOpen);
   const setInboxTrayOpen = useUiStore((s) => s.setInboxTrayOpen);
   const collapseSleepingHours = useUiStore((s) => s.collapseSleepingHours);
@@ -141,6 +143,16 @@ export function CalendarToolbar() {
               </Button>
             </>
           )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => openQuickComplete('auto')}
+            className="text-xs"
+            title="Select and mark multiple completed dues at once"
+          >
+            <CheckCheck className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
+            <span className="hidden sm:inline">Quick Complete</span>
+          </Button>
           <Button
             data-tour="calendar-find-time"
             variant="primary"

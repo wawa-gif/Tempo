@@ -10,6 +10,10 @@ import {
   upsertDetectedItems,
 } from '@/services/integrations/syncEngine';
 import {
+  completeActivitiesBatch,
+  restoreActivitiesCompletion,
+} from '@/services/activities/activityService';
+import {
   enqueueSyncChange,
   listPendingOutbox,
   markOutboxSynced,
@@ -358,5 +362,39 @@ describe('Tempo 2.0 Planning Intelligence & Reliability', () => {
       now,
     });
     expect(second).toHaveLength(0);
+  });
+
+  it('batch-completes multiple activities and open linked sessions atomically with exact Undo', async () => {
+    const now = new Date().toISOString();
+    const a1 = makeActivity({ id: 'act_qc_1', title: 'Lab 1', status: 'todo', deadline: '2026-12-20' });
+    const a2 = makeActivity({ id: 'act_qc_2', title: 'Lab 2', status: 'in_progress', deadline: '2026-12-21' });
+    const s1: ScheduledSession = {
+      id: 'sess_qc_1',
+      activityId: 'act_qc_1',
+      startTime: '2026-12-20T10:00:00Z',
+      endTime: '2026-12-20T11:00:00Z',
+      timeZone: 'UTC',
+      status: 'scheduled',
+      isFixed: false,
+      blocksAvailability: true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await db.activities.bulkPut([a1, a2]);
+    await db.scheduledSessions.put(s1);
+
+    const snap = await completeActivitiesBatch(['act_qc_1', 'act_qc_2']);
+    expect(snap.activities).toHaveLength(2);
+    expect(snap.sessions).toHaveLength(1);
+
+    expect((await db.activities.get('act_qc_1'))?.status).toBe('completed');
+    expect((await db.activities.get('act_qc_2'))?.status).toBe('completed');
+    expect((await db.scheduledSessions.get('sess_qc_1'))?.status).toBe('completed');
+
+    // Undo restores exact previous states
+    await restoreActivitiesCompletion(snap);
+    expect((await db.activities.get('act_qc_1'))?.status).toBe('todo');
+    expect((await db.activities.get('act_qc_2'))?.status).toBe('in_progress');
+    expect((await db.scheduledSessions.get('sess_qc_1'))?.status).toBe('scheduled');
   });
 });

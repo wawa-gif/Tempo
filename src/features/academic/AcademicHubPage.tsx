@@ -3,6 +3,7 @@ import {
   Archive,
   BookOpen,
   CalendarDays,
+  CheckCheck,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -53,6 +54,7 @@ export function AcademicHubPage() {
   const courses = useCourses();
   const openInspector = useUiStore((s) => s.openInspector);
   const openAssignmentPrep = useUiStore((s) => s.openAssignmentPrep);
+  const openQuickComplete = useUiStore((s) => s.openQuickComplete);
   const setActiveNav = useUiStore((s) => s.setActiveNav);
   const pushToast = useUndoStore((s) => s.pushToast);
 
@@ -283,6 +285,10 @@ export function AcademicHubPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => openQuickComplete('deadlines')}>
+            <CheckCheck className="h-3.5 w-3.5 text-[var(--accent-strong)]" />
+            Quick Complete
+          </Button>
           <Button variant="outline" size="sm" onClick={() => setActiveNav('connections')}>
             <ExternalLink className="h-3.5 w-3.5" />
             Canvas Sync

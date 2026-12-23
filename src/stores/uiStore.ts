@@ -31,6 +31,8 @@ interface UiState {
   inspector: InspectorTarget | null;
   quickCaptureOpen: boolean;
   quickCapturePrefill: QuickCapturePrefill | null;
+  quickCompleteOpen: boolean;
+  quickCompleteFilter: 'auto' | 'past_due' | 'deadlines' | 'all';
   findTimeOpen: boolean;
   findTimeActivityId: string | null;
   spaceManagerOpen: boolean;
@@ -57,6 +59,8 @@ interface UiState {
   closeInspector: () => void;
   openQuickCapture: (prefill?: QuickCapturePrefill) => void;
   closeQuickCapture: () => void;
+  openQuickComplete: (filter?: 'auto' | 'past_due' | 'deadlines' | 'all') => void;
+  closeQuickComplete: () => void;
   openFindTime: (activityId?: string | null) => void;
   closeFindTime: () => void;
   setSpaceManagerOpen: (open: boolean) => void;
@@ -83,6 +87,8 @@ export const useUiStore = create<UiState>((set) => ({
   inspector: null,
   quickCaptureOpen: false,
   quickCapturePrefill: null,
+  quickCompleteOpen: false,
+  quickCompleteFilter: 'auto',
   findTimeOpen: false,
   findTimeActivityId: null,
   spaceManagerOpen: false,
@@ -120,6 +126,9 @@ export const useUiStore = create<UiState>((set) => ({
   openQuickCapture: (prefill) =>
     set({ quickCaptureOpen: true, quickCapturePrefill: prefill ?? null }),
   closeQuickCapture: () => set({ quickCaptureOpen: false, quickCapturePrefill: null }),
+  openQuickComplete: (filter = 'auto') =>
+    set({ quickCompleteOpen: true, quickCompleteFilter: filter }),
+  closeQuickComplete: () => set({ quickCompleteOpen: false }),
   openFindTime: (activityId = null) => set({ findTimeOpen: true, findTimeActivityId: activityId }),
   closeFindTime: () => set({ findTimeOpen: false, findTimeActivityId: null }),
   setSpaceManagerOpen: (spaceManagerOpen) => set({ spaceManagerOpen }),

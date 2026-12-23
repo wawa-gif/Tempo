@@ -9,6 +9,7 @@ import { MobileNav } from './MobileNav';
 import { InspectorPanel } from './InspectorPanel';
 import { UndoToastHost } from '@/components/shared/SharedComponents';
 import { QuickCaptureDialog } from '@/features/quick-capture/QuickCaptureDialog';
+import { QuickCompleteModal } from '@/features/activities/QuickCompleteModal';
 import { LifeSpaceManagerModal } from '@/features/life-spaces/LifeSpaceManagerModal';
 import { FocusTimerBar } from '@/features/focus/FocusTimerBar';
 import { FindTimeDrawer } from '@/features/calendar/FindTimeDrawer';
@@ -70,6 +71,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <MobileNav />
         <QuickCaptureDialog />
+        <QuickCompleteModal />
         <FindTimeDrawer />
         <AssignmentPrepModal />
         <ReminderHost />
