@@ -575,7 +575,7 @@ export function ConnectionsPage() {
       </section>
 
       {/* Instant Email / Syllabus / .eml / .ics Scanner (zero setup!) */}
-      <section className="tempo-card p-5 space-y-4">
+      <section data-tour="connections-scanner" className="tempo-card p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="font-display text-base font-bold text-[var(--ink-strong)] flex items-center gap-2">

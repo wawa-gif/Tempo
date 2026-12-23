@@ -8,6 +8,9 @@ export interface TutorialStep {
   highlights: string[];
   howToOperate: string[];
   proTip?: string;
+  demoGuideId: string;
+  spotlightSelector?: string;
+  spotlightLabel?: string;
   nav: NavSection;
   calendarView?: CalendarViewMode;
   actionKind?:
@@ -71,6 +74,9 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
       'Use “Customize Today” (sliders icon) to hide or reorder sections, and tap “I’m done for today” at night to carry unfinished items forward.',
     ],
     proTip: 'If your workspace is empty, load the sample student week below to practice moving blocks safely—you can remove it anytime in Settings.',
+    demoGuideId: 'daily-rhythm',
+    spotlightSelector: '[data-tour="today-hero"]',
+    spotlightLabel: 'Your Now & Next decision hero',
     nav: 'today',
     actionKind: 'sample_week',
   },
@@ -92,6 +98,9 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
       'If Tempo shows a yellow “Please confirm date & time” warning, click “Adjust date, time, space or type” to verify before pressing Enter.',
     ],
     proTip: 'Click “Save as template” inside the preview to reuse recurring capture setups (like weekly study blocks) with one tap.',
+    demoGuideId: 'quick-capture',
+    spotlightSelector: '[data-tour="quick-capture-btn"]',
+    spotlightLabel: 'Click here or press Ctrl+K anytime',
     nav: 'today',
     actionKind: 'quick_capture',
   },
@@ -112,6 +121,9 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
       'Click any row title to open the right-hand Activity Inspector where you can add subtasks, link a project, or attach multiple sessions.',
     ],
     proTip: 'Deleting a scheduled session removes only that calendar block—your parent activity stays safely in Inbox or its Project.',
+    demoGuideId: 'activities-reschedule',
+    spotlightSelector: '[data-tour="inbox-capture"]',
+    spotlightLabel: 'Drop title-only ideas here',
     nav: 'inbox',
   },
   {
@@ -131,6 +143,9 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
       'Review Tempo’s explanation if space is tight, then click “Book” or “Book split plan” (with one-click Undo).',
     ],
     proTip: 'Try the new Timeline tab for a horizontal 7-day comparison of open pockets, or Month → Capacity for workload load badges.',
+    demoGuideId: 'calendar-availability',
+    spotlightSelector: '[data-tour="calendar-find-time"]',
+    spotlightLabel: 'Search single or split open slots',
     nav: 'calendar',
     calendarView: 'availability',
     actionKind: 'find_time',
@@ -152,6 +167,9 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
       'Switch to Plan Week (G W) when you want unscheduled work side-by-side with a live Workload Capacity Ledger.',
     ],
     proTip: 'Hit Ctrl+Z right after any drag, delete, or booking to undo it immediately.',
+    demoGuideId: 'plan-week',
+    spotlightSelector: '[data-tour="calendar-views"]',
+    spotlightLabel: 'Switch between all 8 Calendar views',
     nav: 'calendar',
     calendarView: 'week',
     actionKind: 'open_plan_week',
@@ -173,6 +191,9 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
       'Tap “Focus” on any activity card or inspector to record actual time spent separately from your estimate.',
     ],
     proTip: 'Coursework % in Academic Hub tracks completed tasks only—never academic grades.',
+    demoGuideId: 'projects-academic',
+    spotlightSelector: '[data-tour="nav-academic"]',
+    spotlightLabel: 'Courses & Assignment Prep live here',
     nav: 'projects',
     actionKind: 'open_academic',
   },
@@ -193,6 +214,9 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
       'Open Settings → Data & Backup regularly to export a JSON backup (API tokens and Supabase keys are automatically stripped).',
     ],
     proTip: 'If a Canvas deadline moves earlier than a linked study session, Tempo preserves your notes/sessions and flags a deadline conflict for review.',
+    demoGuideId: 'connections-canvas',
+    spotlightSelector: '[data-tour="connections-scanner"]',
+    spotlightLabel: 'Paste syllabi or drop .ics / .eml here',
     nav: 'connections',
   },
 ];

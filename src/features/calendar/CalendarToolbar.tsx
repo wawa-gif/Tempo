@@ -142,6 +142,7 @@ export function CalendarToolbar() {
             </>
           )}
           <Button
+            data-tour="calendar-find-time"
             variant="primary"
             size="sm"
             onClick={() => openFindTime()}
@@ -156,6 +157,7 @@ export function CalendarToolbar() {
       {/* View switcher */}
       <div className="flex items-center gap-1 overflow-x-auto pb-0.5 no-scrollbar">
         <div
+          data-tour="calendar-views"
           role="tablist"
           aria-label="Calendar views"
           className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface-subtle)] p-1"

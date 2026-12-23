@@ -35,6 +35,8 @@ import {
   TUTORIAL_STEPS,
   type EssentialGuide,
 } from './tutorialSteps';
+import { AnimatedGuideDemo } from './AnimatedGuideDemo';
+import { TourSpotlight } from './TourSpotlight';
 
 const GUIDE_ICONS: Record<EssentialGuide['icon'], React.ComponentType<{ className?: string }>> = {
   sun: Sun,
@@ -62,6 +64,7 @@ export function TutorialOverlay() {
   const activities = useActivities();
 
   const [selectedGuideId, setSelectedGuideId] = useState<string>(ESSENTIAL_GUIDES[0]!.id);
+  const [guideBeat, setGuideBeat] = useState<number>(0);
 
   const clampedIdx = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, stepIndex));
   const step = TUTORIAL_STEPS[clampedIdx]!;
@@ -124,7 +127,13 @@ export function TutorialOverlay() {
   };
 
   return (
-    <AnimatePresence>
+    <>
+      <TourSpotlight
+        selector={step.spotlightSelector}
+        label={step.spotlightLabel}
+        active={open && mode === 'tour'}
+      />
+      <AnimatePresence>
       {open &&
         (mode === 'tour' ? (
           <motion.aside
@@ -200,6 +209,9 @@ export function TutorialOverlay() {
                       {step.description}
                     </p>
                   </div>
+
+                  {/* Compact animated workflow demo */}
+                  <AnimatedGuideDemo guideId={step.demoGuideId} compact />
 
                   {/* Concrete numbered How to operate steps */}
                   <div className="space-y-1.5">
@@ -529,29 +541,46 @@ export function TutorialOverlay() {
                       {activeGuide.whenToUse}
                     </div>
 
+                    {/* Interactive looping animated demo synced to walkthrough steps */}
+                    <AnimatedGuideDemo
+                      guideId={activeGuide.id}
+                      activeBeat={guideBeat}
+                      onBeatChange={setGuideBeat}
+                    />
+
                     <div className="space-y-2.5">
                       <h4 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
                         Step-by-step walkthrough
                       </h4>
                       <ol className="space-y-2.5">
-                        {activeGuide.steps.map((s, idx) => (
-                          <li
-                            key={s.action}
-                            className="flex items-start gap-3 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg)] p-3"
-                          >
-                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[11px] font-bold text-[var(--accent-ink)] tabular-nums">
-                              {idx + 1}
-                            </span>
-                            <div className="min-w-0 space-y-0.5">
-                              <p className="text-xs sm:text-sm font-bold text-[var(--ink-strong)]">
-                                {s.action}
-                              </p>
-                              <p className="text-xs leading-relaxed text-[var(--muted)]">
-                                {s.detail}
-                              </p>
-                            </div>
-                          </li>
-                        ))}
+                        {activeGuide.steps.map((s, idx) => {
+                          const linkedBeat = Math.min(3, idx);
+                          const isBeatActive = guideBeat === linkedBeat && idx < 4;
+                          return (
+                            <li
+                              key={s.action}
+                              onClick={() => setGuideBeat(linkedBeat)}
+                              className={cn(
+                                'flex items-start gap-3 rounded-[var(--radius-md)] border p-3 cursor-pointer transition-colors',
+                                isBeatActive
+                                  ? 'border-[var(--accent)]/55 bg-[var(--accent-soft)]/30'
+                                  : 'border-[var(--border)] bg-[var(--bg)] hover:border-[var(--border-strong)]',
+                              )}
+                            >
+                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[11px] font-bold text-[var(--accent-ink)] tabular-nums">
+                                {idx + 1}
+                              </span>
+                              <div className="min-w-0 space-y-0.5">
+                                <p className="text-xs sm:text-sm font-bold text-[var(--ink-strong)]">
+                                  {s.action}
+                                </p>
+                                <p className="text-xs leading-relaxed text-[var(--muted)]">
+                                  {s.detail}
+                                </p>
+                              </div>
+                            </li>
+                          );
+                        })}
                       </ol>
                     </div>
 
@@ -659,5 +688,6 @@ export function TutorialOverlay() {
           </div>
         ))}
     </AnimatePresence>
+    </>
   );
 }

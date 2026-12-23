@@ -50,7 +50,7 @@ export function NowNextLaterHero({
   onOpenWhatCanIDo: (minutes?: number) => void;
 }) {
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+    <div data-tour="today-hero" className="grid grid-cols-1 lg:grid-cols-12 gap-4">
       {/* NOW Card (7 cols) */}
       <section className="lg:col-span-7 tempo-card overflow-hidden flex flex-col">
         <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-2">

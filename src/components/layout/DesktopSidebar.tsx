@@ -145,6 +145,7 @@ export function DesktopSidebar() {
           </Tooltip>
         ) : (
           <button
+            data-tour="quick-capture-btn"
             onClick={() => openQuickCapture()}
             className="group flex w-full items-center justify-between gap-2 rounded-[var(--radius-md)] bg-[var(--accent)] px-3 py-2 text-sm font-semibold text-[var(--accent-ink)] shadow-[var(--shadow-xs)] hover:brightness-95 transition-all cursor-pointer active:scale-[0.985]"
           >
@@ -176,6 +177,7 @@ export function DesktopSidebar() {
                 const navBtn = (
                   <button
                     key={item.id}
+                    data-tour={item.id === 'academic' ? 'nav-academic' : undefined}
                     onClick={() => setActiveNav(item.id)}
                     aria-current={isActive ? 'page' : undefined}
                     className={cn(

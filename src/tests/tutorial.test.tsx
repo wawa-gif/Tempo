@@ -125,6 +125,17 @@ describe('Interactive Tutorial & Quick Reference', () => {
     await waitFor(() => {
       expect(screen.getByText(/Step-by-step walkthrough/i)).toBeInTheDocument();
       expect(screen.getByText(/Read the NOW & NEXT hero/i)).toBeInTheDocument();
+      expect(screen.getByText(/Interactive demo/i)).toBeInTheDocument();
+    });
+
+    // Pause / Play toggle & beat switching on the animated demo
+    await user.click(screen.getByRole('button', { name: /Pause demo/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Play demo/i })).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole('button', { name: /Demo step 3/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText(/Protect any open pocket as personal rest/i).length).toBeGreaterThan(0);
     });
 
     await user.click(screen.getByRole('button', { name: /Quick Capture \(Ctrl\+K\)/i }));

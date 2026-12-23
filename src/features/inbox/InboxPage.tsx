@@ -135,7 +135,7 @@ export function InboxPage() {
       </header>
 
       {/* Frictionless title-only capture bar */}
-      <div className="flex gap-2 tempo-card p-2">
+      <div data-tour="inbox-capture" className="flex gap-2 tempo-card p-2">
         <Input
           value={quickTitle}
           onChange={(e) => setQuickTitle(e.target.value)}
