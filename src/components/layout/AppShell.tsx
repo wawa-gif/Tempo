@@ -16,6 +16,7 @@ import { TutorialOverlay } from '@/features/tutorial/TutorialOverlay';
 import { AssignmentPrepModal } from '@/features/academic/AssignmentPrepModal';
 import { ReminderHost } from '@/features/notifications/ReminderHost';
 import { useBackgroundAutoSync } from '@/services/integrations/syncEngine';
+import { applyThemeToDocument } from '@/services/theme/themeService';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const preferences = usePreferences();
@@ -25,34 +26,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useKeyboardShortcuts();
   useBackgroundAutoSync();
 
-  // Sync theme, custom accent, density, font scale, and reduced-motion to documentElement
+  // Sync theme (built-in or custom), accent, density, font scale, and reduced-motion
   useEffect(() => {
-    const root = document.documentElement;
-    root.setAttribute('data-theme', preferences.theme || 'matcha');
-    root.setAttribute('data-density', preferences.informationDensity || 'comfortable');
-    root.setAttribute('data-font-scale', preferences.fontScale || 'default');
-    root.setAttribute('data-reduced-motion', preferences.reducedMotion ? 'true' : 'false');
-
-    if (preferences.accentColor) {
-      root.style.setProperty('--accent', preferences.accentColor);
-    } else {
-      root.style.removeProperty('--accent');
-    }
-
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) {
-      const themeColors: Record<string, string> = {
-        matcha: '#F6F5ED',
-        midnight: '#11161F',
-        paper: '#FAF6EF',
-        ocean: '#F0F5F7',
-        lavender: '#F6F4FA',
-      };
-      metaTheme.setAttribute('content', themeColors[preferences.theme] ?? '#F6F5ED');
-    }
+    applyThemeToDocument(preferences);
   }, [
     preferences.theme,
     preferences.accentColor,
+    preferences.customThemes,
+    preferences.activeCustomThemeId,
     preferences.informationDensity,
     preferences.fontScale,
     preferences.reducedMotion,

@@ -251,7 +251,37 @@ export interface DeliveredReminder {
   deliveredAt: string;
 }
 
-export type ThemeId = 'matcha' | 'midnight' | 'paper' | 'ocean' | 'lavender';
+export type ThemeId =
+  | 'matcha'
+  | 'midnight'
+  | 'paper'
+  | 'ocean'
+  | 'lavender'
+  | 'sakura'
+  | 'terracotta'
+  | 'forest'
+  | 'espresso'
+  | 'velvet'
+  | 'custom';
+
+export interface CustomThemePalette {
+  bg: string;
+  sidebar: string;
+  surface: string;
+  ink: string;
+  accent: string;
+  danger?: string;
+  warning?: string;
+}
+
+export interface CustomTheme {
+  id: string;
+  name: string;
+  mode: 'light' | 'dark';
+  palette: CustomThemePalette;
+  createdAt: string;
+  updatedAt: string;
+}
 export type DensityMode = 'comfortable' | 'compact';
 export type FontScaleMode = 'small' | 'default' | 'large';
 export type TimeFormatMode = '12h' | '24h';
@@ -448,6 +478,8 @@ export interface UserPreferences {
   userName: string;
   theme: ThemeId;
   accentColor?: string;
+  customThemes?: CustomTheme[];
+  activeCustomThemeId?: string;
   timeZone: string;
   /** 0 = Sunday, 1 = Monday */
   weekStart: 0 | 1;

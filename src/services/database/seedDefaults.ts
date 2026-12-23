@@ -23,6 +23,7 @@ export function buildDefaultPreferences(): UserPreferences {
     id: 'default',
     userName: '',
     theme: 'matcha',
+    customThemes: [],
     timeZone: getDeviceTimeZone(),
     weekStart: 1,
     timeFormat: '12h',

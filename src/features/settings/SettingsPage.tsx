@@ -4,11 +4,13 @@ import {
   Bell,
   Cloud,
   Compass,
+  Copy,
   Download,
   HardDrive,
   Keyboard,
   Layers,
   Palette,
+  Pencil,
   Plug,
   Plus,
   RotateCcw,
@@ -31,20 +33,20 @@ import { exportCalendarToIcs, importIcsIntoTempo } from '@/services/export/icsSe
 import { useUiStore } from '@/stores/uiStore';
 import { useUndoStore } from '@/stores/undoStore';
 import { cn, createId } from '@/lib/utils';
-import type { CalendarViewMode, DensityMode, FontScaleMode, ThemeId, TimeFormatMode } from '@/types/domain';
+import type {
+  CalendarViewMode,
+  CustomTheme,
+  DensityMode,
+  FontScaleMode,
+  TimeFormatMode,
+} from '@/types/domain';
+import { BUILT_IN_THEMES } from '@/services/theme/themeService';
+import { ThemeStudioModal } from './ThemeStudioModal';
 import { Button } from '@/components/ui/button';
 import { Input, SelectNative } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 
-const THEMES: { id: ThemeId; name: string; desc: string; swatch: string; bg: string }[] = [
-  { id: 'matcha', name: 'Matcha', desc: 'Calm sage & warm parchment', swatch: '#728E6B', bg: '#F6F5ED' },
-  { id: 'midnight', name: 'Midnight', desc: 'Deep blue-gray for late nights', swatch: '#6E9EF2', bg: '#11161F' },
-  { id: 'paper', name: 'Paper', desc: 'Warm cream & espresso brown', swatch: '#B06D43', bg: '#FAF6EF' },
-  { id: 'ocean', name: 'Ocean', desc: 'Muted coastal mist & blue', swatch: '#3E7E94', bg: '#F0F5F7' },
-  { id: 'lavender', name: 'Lavender', desc: 'Soft mist & muted violet', swatch: '#7E68AF', bg: '#F6F4FA' },
-];
-
-const ACCENT_SWATCHES = ['#728E6B', '#5B7894', '#B06D43', '#7E68AF', '#3E7E94', '#B35C5C', '#8C7A4B'];
+const ACCENT_SWATCHES = ['#728E6B', '#5B7894', '#B06D43', '#7E68AF', '#3E7E94', '#B85D78', '#B85836', '#8C7A4B'];
 
 export function SettingsPage() {
   const preferences = usePreferences();
@@ -59,6 +61,57 @@ export function SettingsPage() {
 
   const [cloudUrl, setCloudUrl] = useState(preferences.cloudSync?.supabaseUrl ?? '');
   const [cloudKey, setCloudKey] = useState(preferences.cloudSync?.supabaseAnonKey ?? '');
+  const [themeFilter, setThemeFilter] = useState<'all' | 'light' | 'dark'>('all');
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [editingTheme, setEditingTheme] = useState<CustomTheme | null>(null);
+
+  const customThemes = preferences.customThemes ?? [];
+  const filteredBuiltInThemes =
+    themeFilter === 'all'
+      ? BUILT_IN_THEMES
+      : BUILT_IN_THEMES.filter((t) => t.mode === themeFilter);
+
+  const handleSaveCustomTheme = async (theme: CustomTheme) => {
+    const exists = customThemes.some((t) => t.id === theme.id);
+    const nextList = exists
+      ? customThemes.map((t) => (t.id === theme.id ? theme : t))
+      : [...customThemes, theme];
+    await updatePref({
+      customThemes: nextList,
+      theme: 'custom',
+      activeCustomThemeId: theme.id,
+      accentColor: undefined,
+    });
+    setStudioOpen(false);
+    setEditingTheme(null);
+    pushToast({
+      message: `${exists ? 'Updated' : 'Saved'} theme "${theme.name}"`,
+      tone: 'success',
+    });
+  };
+
+  const handleDeleteCustomTheme = async (theme: CustomTheme) => {
+    const prevList = [...customThemes];
+    const prevActive = preferences.activeCustomThemeId;
+    const prevTheme = preferences.theme;
+    const nextList = customThemes.filter((t) => t.id !== theme.id);
+    await updatePref({
+      customThemes: nextList,
+      ...(preferences.theme === 'custom' && preferences.activeCustomThemeId === theme.id
+        ? { theme: 'matcha', activeCustomThemeId: undefined }
+        : {}),
+    });
+    pushToast({
+      message: `Deleted theme "${theme.name}"`,
+      undo: async () => {
+        await updatePref({
+          customThemes: prevList,
+          theme: prevTheme,
+          activeCustomThemeId: prevActive,
+        });
+      },
+    });
+  };
 
   const jsonInputRef = useRef<HTMLInputElement>(null);
   const icsInputRef = useRef<HTMLInputElement>(null);
@@ -156,38 +209,243 @@ export function SettingsPage() {
 
       {/* Appearance & Themes */}
       <section className="tempo-card p-5 space-y-4">
-        <h2 className="font-display text-base font-bold text-[var(--ink-strong)] flex items-center gap-2">
-          <Palette className="h-4 w-4 text-[var(--accent-strong)]" />
-          Theme & Appearance
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <h2 className="font-display text-base font-bold text-[var(--ink-strong)] flex items-center gap-2">
+            <Palette className="h-4 w-4 text-[var(--accent-strong)]" />
+            Theme & Appearance
+          </h2>
+
+          <div className="flex items-center gap-2">
+            <div className="inline-flex rounded-[var(--radius-xs)] border border-[var(--border)] bg-[var(--surface-subtle)] p-0.5 text-[11px]">
+              {(['all', 'light', 'dark'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setThemeFilter(m)}
+                  className={cn(
+                    'rounded-[4px] px-2 py-0.5 font-semibold capitalize cursor-pointer transition-all',
+                    themeFilter === m
+                      ? 'bg-[var(--surface)] text-[var(--ink-strong)] shadow-[var(--shadow-xs)]'
+                      : 'text-[var(--muted)] hover:text-[var(--ink-strong)]',
+                  )}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+            <Button
+              size="sm"
+              variant="primary"
+              className="h-7 text-xs"
+              onClick={() => {
+                setEditingTheme(null);
+                setStudioOpen(true);
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Design custom theme
+            </Button>
+          </div>
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {THEMES.map((t) => {
+          {filteredBuiltInThemes.map((t) => {
             const active = preferences.theme === t.id;
             return (
-              <button
+              <div
                 key={t.id}
-                onClick={() => void updatePref({ theme: t.id, accentColor: undefined })}
                 className={cn(
-                  'flex items-center gap-3 rounded-[var(--radius-md)] border p-3 text-left transition-all cursor-pointer',
+                  'group relative flex items-center gap-3 rounded-[var(--radius-md)] border p-3 text-left transition-all',
                   active
                     ? 'border-[var(--accent)] bg-[var(--accent-soft)] ring-1 ring-[var(--accent-ring)]'
                     : 'border-[var(--border)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)]',
                 )}
               >
-                <div
-                  className="h-10 w-10 shrink-0 rounded-[var(--radius-sm)] border border-black/10 flex items-center justify-center"
-                  style={{ backgroundColor: t.bg }}
+                <button
+                  type="button"
+                  onClick={() =>
+                    void updatePref({
+                      theme: t.id,
+                      activeCustomThemeId: undefined,
+                      accentColor: undefined,
+                    })
+                  }
+                  className="flex flex-1 items-center gap-3 min-w-0 text-left cursor-pointer"
                 >
-                  <span className="h-4 w-4 rounded-full" style={{ backgroundColor: t.swatch }} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-[var(--ink-strong)]">{t.name}</p>
-                  <p className="text-[11px] text-[var(--muted)] truncate">{t.desc}</p>
-                </div>
-              </button>
+                  <div
+                    className="h-10 w-12 shrink-0 rounded-[var(--radius-sm)] border border-black/15 overflow-hidden flex"
+                    style={{ backgroundColor: t.palette.bg }}
+                  >
+                    <span className="w-3.5 h-full shrink-0" style={{ backgroundColor: t.palette.sidebar }} />
+                    <span className="flex-1 flex items-center justify-center">
+                      <span
+                        className="h-4 w-4 rounded-full"
+                        style={{ backgroundColor: t.palette.accent }}
+                      />
+                    </span>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-sm font-bold text-[var(--ink-strong)] truncate">{t.name}</p>
+                      <span className="text-[9.5px] font-semibold uppercase text-[var(--muted)]">
+                        {t.mode}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[var(--muted)] truncate">{t.desc}</p>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  title={`Customize ${t.name}`}
+                  aria-label={`Customize ${t.name}`}
+                  onClick={() => {
+                    const now = new Date().toISOString();
+                    setEditingTheme({
+                      id: createId('theme'),
+                      name: `${t.name} Custom`,
+                      mode: t.mode,
+                      palette: { ...t.palette },
+                      createdAt: now,
+                      updatedAt: now,
+                    });
+                    setStudioOpen(true);
+                  }}
+                  className="rounded-[var(--radius-xs)] p-1.5 text-[var(--muted)] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-[var(--surface)] hover:text-[var(--ink-strong)] cursor-pointer transition-opacity shrink-0"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+              </div>
             );
           })}
+        </div>
+
+        {/* User Custom Themes */}
+        <div className="pt-3 border-t border-[var(--border)] space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+              Your Custom Themes ({customThemes.length})
+            </h3>
+          </div>
+
+          {customThemes.length === 0 ? (
+            <p className="text-xs text-[var(--muted)]">
+              No custom themes yet. Click <strong>Design custom theme</strong> (or the pencil icon on any preset) to craft your own palette.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {customThemes.map((ct) => {
+                const active =
+                  preferences.theme === 'custom' && preferences.activeCustomThemeId === ct.id;
+                return (
+                  <div
+                    key={ct.id}
+                    className={cn(
+                      'flex flex-col gap-2 rounded-[var(--radius-md)] border p-3 transition-all',
+                      active
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] ring-1 ring-[var(--accent-ring)]'
+                        : 'border-[var(--border)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)]',
+                    )}
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void updatePref({
+                          theme: 'custom',
+                          activeCustomThemeId: ct.id,
+                          accentColor: undefined,
+                        })
+                      }
+                      className="flex items-center gap-3 text-left cursor-pointer min-w-0"
+                    >
+                      <div
+                        className="h-9 w-12 shrink-0 rounded-[var(--radius-sm)] border border-black/15 overflow-hidden flex"
+                        style={{ backgroundColor: ct.palette.bg }}
+                      >
+                        <span className="w-3.5 h-full" style={{ backgroundColor: ct.palette.sidebar }} />
+                        <span className="flex-1 flex items-center justify-center">
+                          <span
+                            className="h-3.5 w-3.5 rounded-full"
+                            style={{ backgroundColor: ct.palette.accent }}
+                          />
+                        </span>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[var(--ink-strong)] truncate">
+                          {ct.name}
+                        </p>
+                        <p className="text-[10px] uppercase font-semibold text-[var(--muted)]">
+                          {ct.mode} · custom
+                        </p>
+                      </div>
+                    </button>
+
+                    <div className="flex items-center justify-end gap-1 pt-1 border-t border-[var(--border)]">
+                      <button
+                        type="button"
+                        aria-label={`Edit ${ct.name}`}
+                        onClick={() => {
+                          setEditingTheme(ct);
+                          setStudioOpen(true);
+                        }}
+                        className="rounded p-1 text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--ink-strong)] cursor-pointer"
+                      >
+                        <Pencil className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Duplicate ${ct.name}`}
+                        onClick={async () => {
+                          const now = new Date().toISOString();
+                          const copy: CustomTheme = {
+                            ...ct,
+                            id: createId('theme'),
+                            name: `${ct.name} (copy)`,
+                            palette: { ...ct.palette },
+                            createdAt: now,
+                            updatedAt: now,
+                          };
+                          await updatePref({ customThemes: [...customThemes, copy] });
+                          pushToast({ message: `Duplicated "${ct.name}"`, tone: 'success' });
+                        }}
+                        className="rounded p-1 text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--ink-strong)] cursor-pointer"
+                      >
+                        <Copy className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Copy JSON for ${ct.name}`}
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(
+                              JSON.stringify(
+                                { name: ct.name, mode: ct.mode, palette: ct.palette },
+                                null,
+                                2,
+                              ),
+                            );
+                            pushToast({ message: `Copied "${ct.name}" JSON`, tone: 'success' });
+                          } catch {
+                            pushToast({ message: 'Clipboard unavailable', tone: 'warning' });
+                          }
+                        }}
+                        className="rounded p-1 text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--ink-strong)] cursor-pointer"
+                      >
+                        <Download className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${ct.name}`}
+                        onClick={() => void handleDeleteCustomTheme(ct)}
+                        className="rounded p-1 text-[var(--muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] cursor-pointer"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--border)]">
@@ -892,6 +1150,16 @@ export function SettingsPage() {
           </Button>
         </div>
       </section>
+
+      <ThemeStudioModal
+        open={studioOpen}
+        initialTheme={editingTheme}
+        onClose={() => {
+          setStudioOpen(false);
+          setEditingTheme(null);
+        }}
+        onSave={(theme) => void handleSaveCustomTheme(theme)}
+      />
     </div>
   );
 }
