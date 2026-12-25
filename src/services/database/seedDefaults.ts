@@ -12,6 +12,7 @@ export const DEFAULT_DASHBOARD_SECTIONS: DashboardSectionPref[] = [
   { id: 'now_next', visible: true },
   { id: 'daily_actions', visible: true },
   { id: 'needs_attention', visible: true },
+  { id: 'daily_board', visible: true },
   { id: 'timeline', visible: true },
   { id: 'priorities', visible: true },
   { id: 'deadlines', visible: true },

@@ -213,6 +213,104 @@ export async function restoreActivitiesCompletion(
   });
 }
 
+export type DailyBoardColumn = 'todo' | 'in_progress' | 'completed';
+
+export interface DailyBoardTransitionSnapshot {
+  activityId: string;
+  previousStatus: ActivityStatus;
+  previousCompletedAt?: string;
+  sessions: { id: string; status: SessionStatus }[];
+}
+
+/**
+ * Atomically transitions an activity across the Daily Task Board columns
+ * (`todo`, `in_progress`, `completed`) and keeps any linked sessions scheduled
+ * on `dateKey` coherent. Returns a reversible snapshot for 1-click Undo.
+ */
+export async function setDailyBoardTaskStatus(
+  activityId: string,
+  targetColumn: DailyBoardColumn,
+  dateKey: string,
+): Promise<DailyBoardTransitionSnapshot | null> {
+  const now = new Date().toISOString();
+  let snapshot: DailyBoardTransitionSnapshot | null = null;
+
+  await db.transaction('rw', [db.activities, db.scheduledSessions], async () => {
+    const act = await db.activities.get(activityId);
+    if (!act) return;
+
+    const linked = await db.scheduledSessions.where('activityId').equals(activityId).toArray();
+    const daySessions = linked.filter((s) => toDateKey(parseISO(s.startTime)) === dateKey);
+
+    const pendingSessionUpdates: { id: string; previous: SessionStatus; next: SessionStatus }[] = [];
+    for (const s of daySessions) {
+      if (
+        targetColumn === 'completed' &&
+        (s.status === 'scheduled' || s.status === 'in_progress' || s.status === 'missed')
+      ) {
+        pendingSessionUpdates.push({ id: s.id, previous: s.status, next: 'completed' });
+      } else if (
+        targetColumn === 'in_progress' &&
+        (s.status === 'scheduled' || s.status === 'completed' || s.status === 'missed')
+      ) {
+        pendingSessionUpdates.push({ id: s.id, previous: s.status, next: 'in_progress' });
+      } else if (
+        targetColumn === 'todo' &&
+        (s.status === 'in_progress' || s.status === 'completed')
+      ) {
+        pendingSessionUpdates.push({ id: s.id, previous: s.status, next: 'scheduled' });
+      }
+    }
+
+    if (act.status === targetColumn && pendingSessionUpdates.length === 0) {
+      return;
+    }
+
+    snapshot = {
+      activityId,
+      previousStatus: act.status,
+      previousCompletedAt: act.completedAt,
+      sessions: pendingSessionUpdates.map((u) => ({ id: u.id, status: u.previous })),
+    };
+
+    if (act.status !== targetColumn) {
+      await db.activities.update(activityId, {
+        status: targetColumn,
+        completedAt: targetColumn === 'completed' ? now : undefined,
+        updatedAt: now,
+      });
+    }
+
+    for (const u of pendingSessionUpdates) {
+      await db.scheduledSessions.update(u.id, {
+        status: u.next,
+        updatedAt: now,
+      });
+    }
+  });
+
+  return snapshot;
+}
+
+export async function restoreDailyBoardTaskStatus(
+  snapshot: DailyBoardTransitionSnapshot,
+): Promise<void> {
+  const now = new Date().toISOString();
+  await db.transaction('rw', [db.activities, db.scheduledSessions], async () => {
+    await db.activities.update(snapshot.activityId, {
+      status: snapshot.previousStatus,
+      completedAt: snapshot.previousCompletedAt,
+      updatedAt: now,
+    });
+    for (const s of snapshot.sessions) {
+      await db.scheduledSessions.update(s.id, {
+        status: s.status,
+        updatedAt: now,
+      });
+    }
+  });
+}
+
 export async function createScheduledSession(input: CreateSessionInput): Promise<ScheduledSession> {
   const activity = await db.activities.get(input.activityId);
   const now = new Date().toISOString();

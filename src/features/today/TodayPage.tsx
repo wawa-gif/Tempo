@@ -63,6 +63,7 @@ import { SmartRescheduleModal } from '@/features/activities/SmartRescheduleModal
 import { NowNextLaterHero } from './NowNextLaterHero';
 import { NeedsAttentionCard } from './NeedsAttentionCard';
 import { AdaptiveDailyTimeline, type TimelineEntry } from './AdaptiveDailyTimeline';
+import { DailyTaskBoard } from './DailyTaskBoard';
 import { WhatCanIDoModal } from './WhatCanIDoModal';
 import { DailyClosureModal } from './DailyClosureModal';
 
@@ -70,6 +71,7 @@ const SECTION_LABELS: Record<DashboardSectionId, string> = {
   now_next: 'Now & Next',
   daily_actions: 'Daily Actions',
   needs_attention: 'Needs Attention',
+  daily_board: 'Daily Task Board',
   timeline: 'Daily Timeline',
   priorities: 'Today’s Priorities',
   deadlines: 'Upcoming Deadlines',
@@ -115,10 +117,25 @@ export function TodayPage() {
   const spaceMap = useMemo(() => new Map(spaces.map((s) => [s.id, s])), [spaces]);
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
 
-  const sections: DashboardSectionPref[] =
-    preferences.dashboardSections && preferences.dashboardSections.length > 0
-      ? preferences.dashboardSections
-      : DEFAULT_DASHBOARD_SECTIONS;
+  const sections: DashboardSectionPref[] = useMemo(() => {
+    const saved = preferences.dashboardSections;
+    if (!saved || saved.length === 0) return DEFAULT_DASHBOARD_SECTIONS;
+    const savedIds = new Set(saved.map((s) => s.id));
+    const missing = DEFAULT_DASHBOARD_SECTIONS.filter((d) => !savedIds.has(d.id));
+    if (missing.length === 0) return saved;
+    const merged = [...saved];
+    for (const entry of missing) {
+      const defaultIdx = DEFAULT_DASHBOARD_SECTIONS.findIndex((d) => d.id === entry.id);
+      const prevDefault = defaultIdx > 0 ? DEFAULT_DASHBOARD_SECTIONS[defaultIdx - 1] : undefined;
+      const insertAfterIdx = prevDefault ? merged.findIndex((s) => s.id === prevDefault.id) : -1;
+      if (insertAfterIdx >= 0) {
+        merged.splice(insertAfterIdx + 1, 0, entry);
+      } else {
+        merged.push(entry);
+      }
+    }
+    return merged;
+  }, [preferences.dashboardSections]);
 
   const isVisible = (id: DashboardSectionId) =>
     sections.find((s) => s.id === id)?.visible ?? true;
@@ -550,6 +567,23 @@ export function TodayPage() {
           projects={projects}
           milestones={milestones}
           now={now}
+        />
+      )}
+
+      {/* Daily Task Board (To Do / In Progress / Completed) */}
+      {isVisible('daily_board') && (
+        <DailyTaskBoard
+          activities={activities}
+          sessions={sessions}
+          spaces={spaces}
+          projects={projects}
+          recurrenceRules={recurrenceRules}
+          preferences={preferences}
+          activeSpaceIds={activeSpaceIds}
+          onOpenInspector={(id, sessId) =>
+            openInspector({ kind: 'activity', id, sessionId: sessId })
+          }
+          onStartFocus={(id, title, sessId) => startFocus(id, title, sessId)}
         />
       )}
 

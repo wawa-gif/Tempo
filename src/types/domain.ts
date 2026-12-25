@@ -129,6 +129,7 @@ export type DashboardSectionId =
   | 'now_next'
   | 'daily_actions'
   | 'needs_attention'
+  | 'daily_board'
   | 'timeline'
   | 'priorities'
   | 'deadlines'
